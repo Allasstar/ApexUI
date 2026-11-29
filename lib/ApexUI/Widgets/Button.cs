@@ -35,6 +35,7 @@ public class Button : Widget
             Text             = text,
             HAlign           = HAlign.Center,
             VAlign           = VAlign.Center,
+            Ellipsis         = true,
             IsHitTestVisible = false,
             ColorSource      = t => !IsEnabledInTree ? t.OnSurfaceMuted : Variant == ButtonVariant.Primary ? t.OnPrimary : t.OnSurface,
         };
