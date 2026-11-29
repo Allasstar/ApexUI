@@ -72,6 +72,29 @@ public class Scroll : Widget
     public Scroll WithDirection(ScrollDirection dir) { Direction = dir; return this; }
     public Scroll HideScrollbar()                    { ShowScrollbar = false; return this; }
 
+    public void ScrollTo(float x, float y)
+    {
+        if (HasH) SetScroll(vertical: false, x);
+        if (HasV) SetScroll(vertical: true, y);
+    }
+
+    public void ScrollIntoView(Widget target)
+    {
+        Rect tb = target.WindowBounds;
+        Rect sb = WindowBounds;
+        if (HasV)
+        {
+            if (tb.Bottom > sb.Bottom) SetScroll(vertical: true, _scrollY + (tb.Bottom - sb.Bottom) + Theme.SpacingSm);
+            else if (tb.Y < sb.Y) SetScroll(vertical: true, _scrollY - (sb.Y - tb.Y) - Theme.SpacingSm);
+        }
+
+        if (HasH)
+        {
+            if (tb.Right > sb.Right) SetScroll(vertical: false, _scrollX + (tb.Right - sb.Right) + Theme.SpacingSm);
+            else if (tb.X < sb.X) SetScroll(vertical: false, _scrollX - (sb.X - tb.X) - Theme.SpacingSm);
+        }
+    }
+
     // ── Geometry ──────────────────────────────────────────────────────────────
 
     private bool HasV => Direction is ScrollDirection.Vertical   or ScrollDirection.Both;

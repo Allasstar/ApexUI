@@ -36,7 +36,7 @@ public class NumberField : Widget
 
     public NumberField(string caption = "", float value = 0f)
     {
-        _caption = new Label { Text = caption, ColorSource = t => t.OnSurfaceMuted, VAlign = VAlign.Center, Cursor = CursorShape.ResizeHorizontal };
+        _caption = new Label { Text = caption, ColorSource = t => t.OnSurfaceMuted, VAlign = VAlign.Center, Cursor = CursorShape.ResizeHorizontal, IsVisible = !string.IsNullOrEmpty(caption) };
         _input = new TextInput { Grow = 1f }.AsFloat();
         _input.MinWidth = 40f;
         _input.Submitted += _ => CommitText();
@@ -81,7 +81,11 @@ public class NumberField : Widget
     public string Caption
     {
         get => _caption.Text;
-        set => _caption.Text = value;
+        set
+        {
+            _caption.Text = value;
+            _caption.IsVisible = !string.IsNullOrEmpty(value);
+        }
     }
 
     public bool IsScrubbing => _scrubbing;
@@ -203,6 +207,28 @@ public class NumberField : Widget
     }
 
     protected override void OnDetached()
+    {
+        if (_scrubbing) EndScrub();
+    }
+
+    internal void BeginExternalScrub(float x)
+    {
+        _scrubbing = true;
+        _scrubStartX = x;
+        _scrubStartValue = _value;
+    }
+
+    internal void UpdateExternalScrub(float x, bool fast)
+    {
+        if (!_scrubbing) return;
+        float factor = fast ? FastFactor : 1f;
+        float next = _scrubStartValue + MathF.Round(x - _scrubStartX) * Step * factor;
+        if (next == _value) return;
+        IsMixed = false;
+        Value = next;
+    }
+
+    internal void EndExternalScrub()
     {
         if (_scrubbing) EndScrub();
     }

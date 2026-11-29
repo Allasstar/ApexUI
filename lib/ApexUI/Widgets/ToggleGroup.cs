@@ -86,7 +86,7 @@ public class ToggleGroup<T> : LinearPanel
     public ToggleGroup<T> AddOption(T value, string text)
     {
         var segment = NewSegment(value, iconOnly: false);
-        AddChild(segment.With(new Label { Text = text, ColorSource = segment.ContentColor }));
+        AddChild(segment.With(new Label { Text = text, Ellipsis = true, ColorSource = segment.ContentColor }));
         return this;
     }
 
@@ -114,6 +114,73 @@ public class ToggleGroup<T> : LinearPanel
         SelectionChanged += v => { if (v is not null) source.Value = v; };
         Observe(source, v => SelectedValue = v);
         return this;
+    }
+
+    protected override Size MeasureCore(Size available)
+    {
+        Size natural = base.MeasureCore(available);
+        if (Orientation != Orientation.Horizontal || float.IsInfinity(available.Width) || natural.Width <= available.Width || Children.Count == 0)
+            return natural;
+
+        int visible = 0;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            if (Children[i].IsVisible) visible++;
+        }
+
+        if (visible == 0) return natural;
+
+        float gap = float.IsNaN(Spacing) ? DefaultSpacing(Theme) : Spacing;
+        float spacing = gap * Math.Max(0, visible - 1);
+        float budget = Math.Max(0f, available.Width - spacing);
+        float each = budget / visible;
+        float maxH = 0f;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            if (!Children[i].IsVisible) continue;
+            Children[i].Measure(new Size(each, available.Height));
+            maxH = Math.Max(maxH, Children[i].DesiredSize.Height);
+        }
+
+        return new Size(available.Width, maxH);
+    }
+
+    protected override void ArrangeCore(Rect r)
+    {
+        if (Orientation != Orientation.Horizontal || Children.Count == 0)
+        {
+            base.ArrangeCore(r);
+            return;
+        }
+
+        int visible = 0;
+        float total = 0f;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            if (!Children[i].IsVisible) continue;
+            visible++;
+            total += Children[i].DesiredSize.Width;
+        }
+
+        if (visible == 0) return;
+        float gap = float.IsNaN(Spacing) ? DefaultSpacing(Theme) : Spacing;
+        float spacing = gap * Math.Max(0, visible - 1);
+        if (total + spacing <= r.Width + 0.5f)
+        {
+            base.ArrangeCore(r);
+            return;
+        }
+
+        float budget = Math.Max(0f, r.Width - spacing);
+        float x = r.X;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            Widget child = Children[i];
+            if (!child.IsVisible) continue;
+            float w = total > 0f ? budget * (child.DesiredSize.Width / total) : budget / visible;
+            child.Arrange(new Rect(x, r.Y, w, r.Height));
+            x += w + gap;
+        }
     }
 
     private Segment NewSegment(T value, bool iconOnly)

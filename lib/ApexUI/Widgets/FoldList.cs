@@ -25,11 +25,11 @@ public class FoldList : Widget
 
     public FoldList(string title = "")
     {
-        _title = new Label { Text = title, Bold = true, Grow = 1f, VAlign = VAlign.Center };
+        _title = new Label { Text = title, Bold = true, VAlign = VAlign.Center };
         var expand = new Button(ExpandAllText, ExpandAll) { Variant = ButtonVariant.Ghost, IsCompact = true };
         var collapse = new Button(CollapseAllText, CollapseAll) { Variant = ButtonVariant.Ghost, IsCompact = true };
         _more = new Button("", () => ShowAll = !ShowAll) { Variant = ButtonVariant.Ghost, IsCompact = true, HAlign = HAlign.Left, IsVisible = false };
-        var header = new Row(_title, expand, collapse) { SpacingSource = t => t.SpacingXs };
+        var header = new Wrap(_title, expand, collapse).WithSpacing(4f, 2f);
         AddChild(new Column(header, _rows, _more) { SpacingSource = t => t.SpacingXs });
     }
 

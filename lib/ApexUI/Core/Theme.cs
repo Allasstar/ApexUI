@@ -258,6 +258,12 @@ public sealed record Theme
     public float ColorStripHeight  { get; init; } = 12f;
     /// Diameter of a DirectionPicker's sphere when no size is set.
     public float DirectionPickerSize { get; init; } = 72f;
+    /// Fraction of a PropertyRow's width given to the label column.
+    public float PropertyLabelRatio { get; init; } = 0.38f;
+    /// Width of a vertical IconTabRail.
+    public float IconTabRailWidth { get; init; } = 34f;
+    /// Left indent of a nested SubSection card.
+    public float SubSectionIndent { get; init; } = 8f;
 
     private static SKColor Darker(SKColor c, float brightness) =>
         new((byte)(c.Red * brightness), (byte)(c.Green * brightness), (byte)(c.Blue * brightness), c.Alpha);

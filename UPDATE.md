@@ -4,6 +4,18 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Property split layout, SubSection, IconTabRail, and Label ellipsis
+- `Label`: new `TextAlign` (`Left`, `Center`, `Right`) and `Ellipsis` (trims overflowing single-line text with `…` and caches the elided blob so drawing allocates nothing), plus fluent `WithAlign` and `WithEllipsis`.
+- `NumberField`: hides its internal caption when empty and exposes scrubbing hooks for paired property labels.
+- New `PropertyRow` and `PropertyStack`: fixed-ratio (`Theme.PropertyLabelRatio`, default `0.38`) two-column inspector row with a right-aligned eliding label and a full-width control column; right-clicking the label forwards to the control's `ResetHook`, and dragging the label scrubs a `NumberField` control. `PropertyStack` stacks related controls tightly in the right column.
+- New `SubSection`: nested, indented collapsible sub-card (`Theme.SubSectionIndent`, default `8`) with header, chevron, `IsExpanded`, and `ExpandedChanged`.
+- New `IconTabRail`: vertical icon rail (`Theme.IconTabRailWidth`, default `34`) with tooltips, active accent bar, and per-tab indicator dots (`SetDot`, `HasDot`).
+- `ToggleGroup<T>`: text segments now elide and shrink proportionally when arranged narrower than their natural width so segmented controls never overflow narrow panels.
+- `FoldList`: header now uses `Wrap` so `Expand all` and `Collapse all` wrap cleanly in narrow panels.
+- `Scroll`: new `ScrollTo(x, y)` and `ScrollIntoView(target)`.
+- Gallery: the Panels tab's inspector now uses `IconTabRail`, `PropertyRow`, `PropertyStack`, and `SubSection`.
+- 8 new tests (462 in total).
+
 ### Reset hook and dynamic ContextMenu items
 - `ContextMenu`: new `AddItem(label, action, Func<bool> isEnabled)` overload whose enabled state is re-evaluated each time the menu opens, plus `Clear()` and `IsOpen`. Disabled menu items stay muted and ignore hover and clicks.
 - New `ResetHook`: optional reset-to-default hook for value widgets (`NumberField`, `TextInput`, `ColorSwatch`, `Toggle`, `Checkbox`, `ToggleGroup<T>`, `Dropdown<T>`, `Slider`, `DirectionPicker`) via `WithReset(isDefault, reset, extendMenu)` and for any widget via `ResetHook.Attach`. Right-clicking opens a `ContextMenu` with a Reset item disabled while already at the default, plus any host-added items.

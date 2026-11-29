@@ -41,6 +41,19 @@ public class Label : Widget
         set => SetLayoutProperty(ref field, value);
     }
 
+    public SKTextAlign TextAlign
+    {
+        get;
+        set => SetRenderProperty(ref field, value);
+    } = SKTextAlign.Left;
+
+    /// When true and WordWrap is false, trims overflowing text with an ellipsis to fit the arranged width.
+    public bool Ellipsis
+    {
+        get;
+        set => SetLayoutProperty(ref field, value);
+    }
+
     public SKColor? Color { get; set => SetRenderProperty(ref field, value); }
 
     /// When set, overrides Color at draw time using the current theme. It may read other widgets' state
@@ -57,6 +70,8 @@ public class Label : Widget
     public Label WithColor(SKColor color) { Color = color; return this; }
     public Label AsBold()                 { Bold = true;  return this; }
     public Label WithWordWrap()           { WordWrap = true; return this; }
+    public Label WithAlign(SKTextAlign align) { TextAlign = align; return this; }
+    public Label WithEllipsis(bool ellipsis = true) { Ellipsis = ellipsis; return this; }
     public Label For(Widget target)       { Target = target; return this; }
     public Label WithReset(Func<bool> isDefault, Action reset, Action<ContextMenu>? extendMenu = null)
     {
@@ -75,6 +90,8 @@ public class Label : Widget
     private readonly List<SKTextBlob?> _blobs = [];
     private TextKey _blobsKey;
     private float   _blobsWidth;
+    private float   _singleBlobWidth;
+    private bool    _blobsEllipsis;
     private bool    _hasBlobs;
 
     private readonly record struct TextKey(string? Text, string? Family, float FontSize, bool Bold);
@@ -87,7 +104,11 @@ public class Label : Widget
         float lineH    = fontSize * theme.LineHeight;
 
         if (!WordWrap || float.IsInfinity(available.Width))
-            return new Size(SingleLineWidth(fontSize) + 2, lineH);
+        {
+            float w = SingleLineWidth(fontSize) + 2;
+            if (Ellipsis && !WordWrap && !float.IsInfinity(available.Width)) w = Math.Min(w, available.Width);
+            return new Size(w, lineH);
+        }
 
         return new Size(available.Width, Lines(fontSize, available.Width).Count * lineH);
     }
@@ -101,7 +122,13 @@ public class Label : Widget
         var content = ContentBounds;
         if (!WordWrap)
         {
-            ctx.DrawText(blobs[0], content, color, fontSize, Bold);
+            float x = TextAlign switch
+            {
+                SKTextAlign.Right  => Math.Max(content.X, content.Right - _singleBlobWidth),
+                SKTextAlign.Center => content.X + Math.Max(0f, (content.Width - _singleBlobWidth) * 0.5f),
+                _                  => content.X,
+            };
+            ctx.DrawText(blobs[0], new Rect(x, content.Y, content.Width, content.Height), color, fontSize, Bold);
             return;
         }
 
@@ -131,8 +158,8 @@ public class Label : Widget
     private List<SKTextBlob?> Blobs(DrawContext ctx, float fontSize)
     {
         var   key   = new TextKey(Text, ctx.FontFamily, fontSize, Bold);
-        float width = WordWrap ? ContentBounds.Width : -1f;
-        if (_hasBlobs && key == _blobsKey && width == _blobsWidth) return _blobs;
+        float width = WordWrap || Ellipsis ? ContentBounds.Width : -1f;
+        if (_hasBlobs && key == _blobsKey && width == _blobsWidth && Ellipsis == _blobsEllipsis) return _blobs;
 
         ReleaseBlobs();
         var font = ctx.GetFont(fontSize, Bold);
@@ -140,15 +167,44 @@ public class Label : Widget
         {
             foreach (var line in Lines(fontSize, width))
                 _blobs.Add(line.Length == 0 ? null : SKTextBlob.Create(line, font));
+            _singleBlobWidth = 0f;
+        }
+        else if (Ellipsis && Text.Length > 0 && font.MeasureText(Text) > width)
+        {
+            string elided = Elide(Text, font, width, out float measured);
+            _blobs.Add(elided.Length == 0 ? null : SKTextBlob.Create(elided, font));
+            _singleBlobWidth = measured;
         }
         else
         {
             _blobs.Add(Text.Length == 0 ? null : SKTextBlob.Create(Text, font));
+            _singleBlobWidth = Text.Length == 0 ? 0f : font.MeasureText(Text);
         }
-        _blobsKey   = key;
-        _blobsWidth = width;
-        _hasBlobs   = true;
+        _blobsKey      = key;
+        _blobsWidth    = width;
+        _blobsEllipsis = Ellipsis;
+        _hasBlobs      = true;
         return _blobs;
+    }
+
+    private static string Elide(string text, SKFont font, float maxWidth, out float measured)
+    {
+        const string Mark = "…";
+        float markWidth = font.MeasureText(Mark);
+        if (maxWidth <= 0f) { measured = 0f; return ""; }
+        if (markWidth > maxWidth) { measured = 0f; return ""; }
+
+        int lo = 0, hi = text.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) / 2;
+            if (font.MeasureText(text.AsSpan(0, mid)) + markWidth <= maxWidth) lo = mid;
+            else hi = mid - 1;
+        }
+
+        string result = lo == 0 ? Mark : string.Concat(text.AsSpan(0, lo), Mark);
+        measured = font.MeasureText(result);
+        return result;
     }
 
     private void ReleaseBlobs()
