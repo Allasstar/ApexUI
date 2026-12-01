@@ -82,4 +82,22 @@ public class ToggleGroupTests
         platform.Click(alpha.CenterX, alpha.CenterY);
         Assert.Equal("a", source.Value);
     }
+
+    [Fact]
+    public void Narrow_horizontal_group_splits_width_without_overflowing_last_option()
+    {
+        var group = new ToggleGroup<string> { Width = 136 }
+            .AddOption("in", "Inside")
+            .AddOption("mid", "Center")
+            .AddOption("out", "Outside")
+            .WithSelected("mid");
+        var (_, platform) = TestPlatform.Show(new Column(group) { Width = 136 });
+        platform.Render().Dispose();
+
+        Rect last = group.Children[2].WindowBounds;
+        Assert.True(last.Right <= group.WindowBounds.Right + 0.5f, $"last={last}, group={group.WindowBounds}");
+
+        platform.Click(last.CenterX, last.CenterY);
+        Assert.Equal("out", group.SelectedValue);
+    }
 }

@@ -10,7 +10,7 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 - New `PropertyRow` and `PropertyStack`: fixed-ratio (`Theme.PropertyLabelRatio`, default `0.38`) two-column inspector row with a right-aligned eliding label and a full-width control column; right-clicking the label forwards to the control's `ResetHook`, and dragging the label scrubs a `NumberField` control. `PropertyStack` stacks related controls tightly in the right column.
 - New `SubSection`: nested, indented collapsible sub-card (`Theme.SubSectionIndent`, default `8`) with header, chevron, `IsExpanded`, and `ExpandedChanged`.
 - New `IconTabRail`: vertical icon rail (`Theme.IconTabRailWidth`, default `34`) with tooltips, active accent bar, and per-tab indicator dots (`SetDot`, `HasDot`).
-- `ToggleGroup<T>`: text segments now elide and shrink proportionally when arranged narrower than their natural width so segmented controls never overflow narrow panels.
+- `ToggleGroup<T>`: text segments now elide and shrink proportionally when arranged narrower than their natural width so segmented controls never overflow narrow panels (including measuring unconstrained natural width before splitting so the last segment is never starved).
 - `FoldList`: header now uses `Wrap` so `Expand all` and `Collapse all` wrap cleanly in narrow panels.
 - `Scroll`: new `ScrollTo(x, y)` and `ScrollIntoView(target)`.
 - Gallery: the Panels tab's inspector now uses `IconTabRail`, `PropertyRow`, `PropertyStack`, and `SubSection`.

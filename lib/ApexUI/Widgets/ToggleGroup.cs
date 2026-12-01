@@ -118,8 +118,11 @@ public class ToggleGroup<T> : LinearPanel
 
     protected override Size MeasureCore(Size available)
     {
-        Size natural = base.MeasureCore(available);
-        if (Orientation != Orientation.Horizontal || float.IsInfinity(available.Width) || natural.Width <= available.Width || Children.Count == 0)
+        bool constrainedHorizontal = Orientation == Orientation.Horizontal && !float.IsInfinity(available.Width) && Children.Count > 0;
+        Size natural = constrainedHorizontal
+            ? base.MeasureCore(new Size(float.PositiveInfinity, available.Height))
+            : base.MeasureCore(available);
+        if (!constrainedHorizontal || natural.Width <= available.Width)
             return natural;
 
         int visible = 0;
@@ -165,19 +168,16 @@ public class ToggleGroup<T> : LinearPanel
         if (visible == 0) return;
         float gap = float.IsNaN(Spacing) ? DefaultSpacing(Theme) : Spacing;
         float spacing = gap * Math.Max(0, visible - 1);
-        if (total + spacing <= r.Width + 0.5f)
-        {
-            base.ArrangeCore(r);
-            return;
-        }
-
         float budget = Math.Max(0f, r.Width - spacing);
+        bool shrink = total > budget + 0.5f;
         float x = r.X;
         for (int i = 0; i < Children.Count; i++)
         {
             Widget child = Children[i];
             if (!child.IsVisible) continue;
-            float w = total > 0f ? budget * (child.DesiredSize.Width / total) : budget / visible;
+            float w = shrink
+                ? (total > 0f ? budget * (child.DesiredSize.Width / total) : budget / visible)
+                : child.DesiredSize.Width;
             child.Arrange(new Rect(x, r.Y, w, r.Height));
             x += w + gap;
         }
