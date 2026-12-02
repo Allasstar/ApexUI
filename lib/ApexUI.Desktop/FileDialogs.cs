@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
@@ -5,7 +6,7 @@ using System.Runtime.Versioning;
 
 namespace ApexUI.Desktop;
 
-/// Native open/save dialogs without extra packages: the Win32 common dialogs on Windows,
+/// Native open/save dialogs without extra packages: the COM Common Item Dialog on Windows,
 /// AppleScript on macOS, and zenity or kdialog on Linux. Results complete off the UI thread;
 /// DesktopPlatform's synchronization context brings awaiting code back to it.
 internal static partial class FileDialogs
@@ -35,24 +36,40 @@ internal static partial class FileDialogs
 
     [SupportedOSPlatform("windows")]
     private static Task<string?> FileOnStaThread(FileDialogOptions options, nint owner, bool save) =>
-        OnStaThread(() => Win32FileDialog.Show(options, owner, save));
+        OnStaThread(() => Win32CommonDialog.ShowFile(options, owner, save));
 
     [SupportedOSPlatform("windows")]
-    private static Task<string?> FolderOnStaThread(string title, nint owner) => OnStaThread(() => Win32FolderDialog.Show(title, owner));
+    private static Task<string?> FolderOnStaThread(string title, nint owner) =>
+        OnStaThread(() => Win32CommonDialog.ShowFolder(title, owner));
 
-    // The shell parts of the common dialogs need a single-threaded apartment, which the UI thread is not.
-    // A separate thread also keeps the window drawing while the dialog is open; the dialog disables it for input.
+    // One persistent STA thread for Windows COM dialogs: shell extensions and COM state stay intact across
+    // repeated dialogs instead of tearing down an STA apartment on every close, while keeping the UI thread free
+    // to pump messages and redraw.
+    [SupportedOSPlatform("windows")]
+    private static readonly Lazy<BlockingCollection<Action>> StaQueue = new(StartStaThread);
+
+    [SupportedOSPlatform("windows")]
+    private static BlockingCollection<Action> StartStaThread()
+    {
+        var queue = new BlockingCollection<Action>();
+        var thread = new Thread(() =>
+        {
+            foreach (Action work in queue.GetConsumingEnumerable()) work();
+        }) { IsBackground = true, Name = "File dialog" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return queue;
+    }
+
     [SupportedOSPlatform("windows")]
     private static Task<string?> OnStaThread(Func<string?> show)
     {
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        StaQueue.Value.Add(() =>
         {
             try   { result.SetResult(show()); }
             catch (Exception e) { result.SetException(e); }
-        }) { IsBackground = true, Name = "File dialog" };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
+        });
         return result.Task;
     }
 
@@ -143,125 +160,58 @@ internal static partial class FileDialogs
     private static string Patterns(FileFilter filter, string separator)
         => string.Join(separator, filter.Extensions.Select(e => e == "*" ? "*" : $"*.{e}"));
 
+    // Common Item Dialog (Vista and later) for open, save and folder pickers, through COM.
     [SupportedOSPlatform("windows")]
-    private static partial class Win32FileDialog
-    {
-        private const int MaxPath = 32_768;
-        private const int OfnOverwritePrompt = 0x2;
-        private const int OfnHideReadOnly    = 0x4;
-        private const int OfnNoChangeDir     = 0x8;
-        private const int OfnPathMustExist   = 0x800;
-        private const int OfnFileMustExist   = 0x1000;
-        private const int OfnExplorer        = 0x80000;
-
-        public static string? Show(FileDialogOptions options, nint owner, bool save)
-        {
-            nint filter = Marshal.StringToHGlobalUni(FilterString(options));
-            nint title  = Marshal.StringToHGlobalUni(options.Title);
-            nint defExt = DefaultExtension(options) is { } ext ? Marshal.StringToHGlobalUni(ext) : 0;
-            nint file   = Marshal.AllocHGlobal(MaxPath * sizeof(char));
-            try
-            {
-                string initial = save ? options.SuggestedFileName ?? "" : "";
-                var buffer = new char[MaxPath];
-                initial.AsSpan(0, Math.Min(initial.Length, MaxPath - 1)).CopyTo(buffer);
-                Marshal.Copy(buffer, 0, file, MaxPath);
-
-                var ofn = new OpenFileName
-                {
-                    StructSize  = Marshal.SizeOf<OpenFileName>(),
-                    Owner       = owner,
-                    Filter      = filter,
-                    FilterIndex = 1,
-                    File        = file,
-                    MaxFile     = MaxPath,
-                    Title       = title,
-                    DefExt      = defExt,
-                    Flags       = OfnExplorer | OfnNoChangeDir | OfnPathMustExist | OfnHideReadOnly
-                                | (save ? OfnOverwritePrompt : OfnFileMustExist),
-                };
-
-                bool chosen = save ? GetSaveFileName(ref ofn) : GetOpenFileName(ref ofn);
-                return chosen ? Marshal.PtrToStringUni(file) : null;
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(filter);
-                Marshal.FreeHGlobal(title);
-                if (defExt != 0) Marshal.FreeHGlobal(defExt);
-                Marshal.FreeHGlobal(file);
-            }
-        }
-
-        // "Name\0*.a;*.b\0Name2\0*.c\0\0": StringToHGlobalUni adds the last terminator.
-        private static string FilterString(FileDialogOptions options)
-        {
-            string text = "";
-            foreach (var filter in options.Filters)
-                text += $"{filter.Name}\0{Patterns(filter, ";")}\0";
-            return text.Length == 0 ? "All files\0*.*\0" : text;
-        }
-
-        [LibraryImport("comdlg32.dll", EntryPoint = "GetOpenFileNameW")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetOpenFileName(ref OpenFileName ofn);
-
-        [LibraryImport("comdlg32.dll", EntryPoint = "GetSaveFileNameW")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetSaveFileName(ref OpenFileName ofn);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct OpenFileName
-        {
-            public int   StructSize;
-            public nint  Owner;
-            public nint  Instance;
-            public nint  Filter;
-            public nint  CustomFilter;
-            public int   MaxCustomFilter;
-            public int   FilterIndex;
-            public nint  File;
-            public int   MaxFile;
-            public nint  FileTitle;
-            public int   MaxFileTitle;
-            public nint  InitialDir;
-            public nint  Title;
-            public int   Flags;
-            public short FileOffset;
-            public short FileExtension;
-            public nint  DefExt;
-            public nint  CustomData;
-            public nint  Hook;
-            public nint  TemplateName;
-            public nint  Reserved;
-            public int   ReservedInt;
-            public int   FlagsEx;
-        }
-    }
-    // The folder picker of Vista and later: the common file open dialog in folder mode, through COM.
-    [SupportedOSPlatform("windows")]
-    internal static partial class Win32FolderDialog
+    internal static partial class Win32CommonDialog
     {
         private const int  ClsctxInprocServer = 1;
+        private const uint FosOverwritePrompt = 0x2;
         private const uint FosNoChangeDir     = 0x8;
         private const uint FosPickFolders     = 0x20;
         private const uint FosForceFileSystem = 0x40;
+        private const uint FosPathMustExist   = 0x800;
+        private const uint FosFileMustExist   = 0x1000;
         private const uint SigdnFileSysPath   = 0x80058000;
         private const int  ErrorCancelled     = unchecked((int)0x800704C7);
 
-        private static readonly Guid FileOpenDialog = new("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7");
-        private static readonly Guid FileDialogIid  = new("42F85136-DB7E-439C-85F1-E4075D135FC8");
+        private static readonly Guid FileOpenDialogClsid = new("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7");
+        private static readonly Guid FileSaveDialogClsid = new("C0B4E2F3-BA21-4773-8DBA-335EC946EB8B");
+        private static readonly Guid FileDialogIid       = new("42F85136-DB7E-439C-85F1-E4075D135FC8");
 
-        public static string? Show(string title, nint owner)
+        public static string? ShowFile(FileDialogOptions options, nint owner, bool save)
         {
-            Marshal.ThrowExceptionForHR(CoCreateInstance(in FileOpenDialog, 0, ClsctxInprocServer, in FileDialogIid, out nint unknown));
-            IFileDialog dialog;
-            try     { dialog = (IFileDialog)new StrategyBasedComWrappers().GetOrCreateObjectForComInstance(unknown, CreateObjectFlags.None); }
-            finally { Marshal.Release(unknown); }
+            IFileDialog dialog = Create(save ? FileSaveDialogClsid : FileOpenDialogClsid);
+            dialog.GetOptions(out uint flags);
+            dialog.SetOptions(flags | FosForceFileSystem | FosNoChangeDir | FosPathMustExist | (save ? FosOverwritePrompt : FosFileMustExist));
+            dialog.SetTitle(options.Title);
+            ApplyFilters(dialog, options);
+            if (save)
+            {
+                if (DefaultExtension(options) is { } ext) dialog.SetDefaultExtension(ext);
+                if (!string.IsNullOrEmpty(options.SuggestedFileName)) dialog.SetFileName(options.SuggestedFileName);
+            }
 
-            dialog.GetOptions(out uint options);
-            dialog.SetOptions(options | FosPickFolders | FosForceFileSystem | FosNoChangeDir);
+            return Run(dialog, owner);
+        }
+
+        public static string? ShowFolder(string title, nint owner)
+        {
+            IFileDialog dialog = Create(FileOpenDialogClsid);
+            dialog.GetOptions(out uint flags);
+            dialog.SetOptions(flags | FosPickFolders | FosForceFileSystem | FosNoChangeDir);
             dialog.SetTitle(title);
+            return Run(dialog, owner);
+        }
+
+        private static IFileDialog Create(Guid clsid)
+        {
+            Marshal.ThrowExceptionForHR(CoCreateInstance(in clsid, 0, ClsctxInprocServer, in FileDialogIid, out nint unknown));
+            try     { return (IFileDialog)new StrategyBasedComWrappers().GetOrCreateObjectForComInstance(unknown, CreateObjectFlags.None); }
+            finally { Marshal.Release(unknown); }
+        }
+
+        private static string? Run(IFileDialog dialog, nint owner)
+        {
             int shown = dialog.Show(owner);
             if (shown == ErrorCancelled) return null;
             Marshal.ThrowExceptionForHR(shown);
@@ -272,10 +222,53 @@ internal static partial class FileDialogs
             finally { Marshal.FreeCoTaskMem(name); }
         }
 
+        private static void ApplyFilters(IFileDialog dialog, FileDialogOptions options)
+        {
+            int count = Math.Max(1, options.Filters.Count);
+            int entrySize = Marshal.SizeOf<FilterSpec>();
+            nint buffer = Marshal.AllocHGlobal(entrySize * count);
+            var allocated = new nint[count * 2];
+            try
+            {
+                if (options.Filters.Count == 0)
+                {
+                    allocated[0] = Marshal.StringToHGlobalUni("All files");
+                    allocated[1] = Marshal.StringToHGlobalUni("*.*");
+                    Marshal.StructureToPtr(new FilterSpec { Name = allocated[0], Spec = allocated[1] }, buffer, fDeleteOld: false);
+                }
+                else
+                {
+                    for (int i = 0; i < options.Filters.Count; i++)
+                    {
+                        FileFilter filter = options.Filters[i];
+                        allocated[i * 2]     = Marshal.StringToHGlobalUni(filter.Name);
+                        allocated[i * 2 + 1] = Marshal.StringToHGlobalUni(Patterns(filter, ";"));
+                        Marshal.StructureToPtr(new FilterSpec { Name = allocated[i * 2], Spec = allocated[i * 2 + 1] }, buffer + i * entrySize, fDeleteOld: false);
+                    }
+                }
+
+                dialog.SetFileTypes((uint)count, buffer);
+                dialog.SetFileTypeIndex(1);
+            }
+            finally
+            {
+                foreach (nint ptr in allocated)
+                    if (ptr != 0) Marshal.FreeHGlobal(ptr);
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
         [LibraryImport("ole32.dll")]
         private static partial int CoCreateInstance(in Guid clsid, nint outer, int context, in Guid iid, out nint instance);
 
-        // Methods up to the last one used, in vtable order; Show comes from IModalWindow.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FilterSpec
+        {
+            public nint Name;
+            public nint Spec;
+        }
+
+        // Methods up to SetDefaultExtension, in vtable order; Show comes from IModalWindow.
         [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
         [Guid("42F85136-DB7E-439C-85F1-E4075D135FC8")]
         internal partial interface IFileDialog
@@ -298,6 +291,8 @@ internal static partial class FileDialogs
             void SetOkButtonLabel(string text);
             void SetFileNameLabel(string label);
             void GetResult(out IShellItem item);
+            void AddPlace(nint item, int fdap);
+            void SetDefaultExtension(string defaultExtension);
         }
 
         [GeneratedComInterface]
