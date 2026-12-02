@@ -46,6 +46,12 @@ public class MenuButton : Widget
         return this;
     }
 
+    public MenuButton AddItem(string label, Action action, Func<bool> isEnabled)
+    {
+        _items.AddItem(label, action, isEnabled);
+        return this;
+    }
+
     public MenuButton AddCheckItem(string label, Bindable<bool> binding, bool closeOnClick = false)
     {
         _items.AddCheckItem(label, binding, closeOnClick);
@@ -67,7 +73,7 @@ public class MenuButton : Widget
     public void Open()
     {
         if (IsOpen || Host is null) return;
-        if (_builtVersion != _items.Version)
+        if (_builtVersion != _items.Version || _items.HasDynamicItems)
         {
             _overlay.Content = _items.Build(Close, MinMenuWidth);
             _builtVersion = _items.Version;

@@ -4,6 +4,10 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Dynamic MenuButton items
+- `MenuButton`: new `AddItem(label, action, Func<bool> isEnabled)` overload whose enabled state is re-evaluated each time the menu opens (matching `ContextMenu`).
+- 1 new test.
+
 ### Property split layout, SubSection, IconTabRail, and Label ellipsis
 - `Label`: new `TextAlign` (`Left`, `Center`, `Right`) and `Ellipsis` (trims overflowing single-line text with `…` and caches the elided blob so drawing allocates nothing), plus fluent `WithAlign` and `WithEllipsis`.
 - `NumberField`: hides its internal caption when empty and exposes scrubbing hooks for paired property labels.

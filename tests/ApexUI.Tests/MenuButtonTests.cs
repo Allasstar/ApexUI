@@ -105,4 +105,24 @@ public class MenuButtonTests
 
         Assert.Equal(1, ellipses);
     }
+
+    [Fact]
+    public void Dynamic_item_re_evaluates_enabled_state_on_each_open()
+    {
+        bool allowed = false;
+        int runs = 0;
+        var (button, _, platform) = Show(new MenuButton("File").AddItem("Restore", () => runs++, () => allowed));
+
+        platform.Click(10, 10);
+        platform.Render().Dispose();
+        platform.Click(30, FirstItemY(button));
+        Assert.Equal(0, runs);
+        button.Close();
+
+        allowed = true;
+        platform.Click(10, 10);
+        platform.Render().Dispose();
+        platform.Click(30, FirstItemY(button));
+        Assert.Equal(1, runs);
+    }
 }
