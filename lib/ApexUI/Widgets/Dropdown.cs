@@ -5,11 +5,16 @@ namespace ApexUI.Widgets;
 public class Dropdown<T> : Widget
 {
     private readonly List<(T Value, string Label)> _items = [];
+    private readonly List<(T Value, MenuItemWidget Widget)> _visibleItems = [];
     private T? _selected;
     private string _placeholder = "Select...";
+    private string _searchPlaceholder = "Search...";
+    private bool _searchable;
+    private int _highlightedIndex = -1;
     private readonly DropdownTrigger _trigger;
     private readonly MenuList _menuList;
     private readonly Overlay _overlay;
+    private SearchField? _searchInput;
     private Bindable<T>? _binding;
     private bool _suppressBinding;
 
@@ -39,6 +44,31 @@ public class Dropdown<T> : Widget
         set { _placeholder = value; SyncText(); }
     }
 
+    /// Shows a filter field at the top of the popup so long lists can be narrowed by typing.
+    public bool Searchable
+    {
+        get => _searchable;
+        set
+        {
+            if (_searchable == value) return;
+            _searchable = value;
+            SyncSearchHeader();
+            RebuildList();
+        }
+    }
+
+    public string SearchPlaceholder
+    {
+        get => _searchPlaceholder;
+        set
+        {
+            _searchPlaceholder = value;
+            if (_searchInput is not null) _searchInput.Placeholder = value;
+        }
+    }
+
+    public bool IsOpen => _overlay.IsVisible;
+
     public event Action<T?>? SelectionChanged;
 
     public Dropdown()
@@ -48,8 +78,8 @@ public class Dropdown<T> : Widget
         _overlay = new Overlay { DismissOnClickOutside = true, MatchAnchorWidth = true };
         _overlay.Content = _menuList;
 
-        _trigger = new DropdownTrigger(ToggleOpen) { Text = _placeholder, IsPlaceholder = true };
-        _overlay.Closed += () => _trigger.IsOpen = false;
+        _trigger = new DropdownTrigger(ToggleOpen, HandlePopupKey) { Text = _placeholder, IsPlaceholder = true };
+        _overlay.Closed += OnOverlayClosed;
 
         AddChild(_trigger);
     }
@@ -85,6 +115,13 @@ public class Dropdown<T> : Widget
         => WithItems(source, item => item?.ToString() ?? "");
 
     public Dropdown<T> WithPlaceholder(string text) { Placeholder = text; return this; }
+
+    public Dropdown<T> WithSearch(string placeholder = "Search...")
+    {
+        SearchPlaceholder = placeholder;
+        Searchable = true;
+        return this;
+    }
 
     public Dropdown<T> WithSelected(T value) { SelectedValue = value; return this; }
 
@@ -134,13 +171,139 @@ public class Dropdown<T> : Widget
         if (_overlay.IsVisible)
             _overlay.Close();
         else
-        {
-            _overlay.Open(_trigger);
-            _trigger.IsOpen = true;
-        }
+            Open();
+    }
+
+    private void Open()
+    {
+        if (_searchInput is not null && _searchInput.Value.Length > 0)
+            _searchInput.Value = "";
+        else
+            RebuildList();
+
+        _menuList.ScrollToTop();
+        HighlightInitial();
+        _overlay.Open(_trigger);
+        _trigger.IsOpen = true;
+        _searchInput?.Focus();
+    }
+
+    private void OnOverlayClosed()
+    {
+        _trigger.IsOpen = false;
+        if (_searchInput is not null && _searchInput.Value.Length > 0)
+            _searchInput.Value = "";
+        SetHighlightedIndex(-1);
     }
 
     // ── Internal ──────────────────────────────────────────────────────────────
+
+    private void SyncSearchHeader()
+    {
+        if (_searchable)
+        {
+            _searchInput ??= new SearchField(_searchPlaceholder, HandlePopupKey, OnSearchChanged);
+            _searchInput.Placeholder = _searchPlaceholder;
+            _menuList.Header = _searchInput;
+            _menuList.MaxHeight = 240f;
+            _menuList.ShowScrollbar = true;
+        }
+        else
+        {
+            _menuList.Header = null;
+            _menuList.MaxHeight = 200f;
+            _menuList.ShowScrollbar = false;
+        }
+    }
+
+    private void OnSearchChanged(string _)
+    {
+        RebuildList();
+        _menuList.ScrollToTop();
+        if (_overlay.IsVisible) HighlightInitial();
+    }
+
+    private bool HandlePopupKey(KeyEventArgs e)
+    {
+        if (!_overlay.IsVisible) return false;
+        if (e.Modifiers != KeyModifiers.None) return false;
+
+        switch (e.Key)
+        {
+            case Key.Down:
+                MoveHighlight(1);
+                return true;
+            case Key.Up:
+                MoveHighlight(-1);
+                return true;
+            case Key.Enter or Key.KeypadEnter:
+                if (_highlightedIndex >= 0 && _highlightedIndex < _visibleItems.Count)
+                {
+                    SelectAndClose(_visibleItems[_highlightedIndex].Value);
+                }
+                return true;
+            case Key.Escape:
+                _overlay.Close();
+                _trigger.Focus();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void MoveHighlight(int delta)
+    {
+        int count = _visibleItems.Count;
+        if (count == 0) return;
+
+        int next = _highlightedIndex < 0
+            ? (delta > 0 ? 0 : count - 1)
+            : Math.Clamp(_highlightedIndex + delta, 0, count - 1);
+        SetHighlightedIndex(next);
+        _menuList.ScrollIntoView(_visibleItems[next].Widget);
+    }
+
+    private void HighlightInitial()
+    {
+        if (_visibleItems.Count == 0)
+        {
+            SetHighlightedIndex(-1);
+            return;
+        }
+
+        if (_selected is not null)
+        {
+            var cmp = EqualityComparer<T>.Default;
+            for (int i = 0; i < _visibleItems.Count; i++)
+            {
+                if (cmp.Equals(_visibleItems[i].Value, _selected))
+                {
+                    SetHighlightedIndex(i);
+                    return;
+                }
+            }
+        }
+
+        SetHighlightedIndex(0);
+    }
+
+    private void SetHighlightedIndex(int index)
+    {
+        if (_highlightedIndex >= 0 && _highlightedIndex < _visibleItems.Count)
+            _visibleItems[_highlightedIndex].Widget.IsHighlighted = false;
+
+        _highlightedIndex = index >= 0 && index < _visibleItems.Count ? index : -1;
+
+        if (_highlightedIndex >= 0)
+            _visibleItems[_highlightedIndex].Widget.IsHighlighted = true;
+    }
+
+    private void SelectAndClose(T value)
+    {
+        SelectedValue = value;
+        _overlay.Close();
+        _trigger.Focus();
+    }
 
     private void SyncText()
     {
@@ -150,26 +313,89 @@ public class Dropdown<T> : Widget
             _trigger.IsPlaceholder = true;
             return;
         }
-        var match = _items.FirstOrDefault(i => EqualityComparer<T>.Default.Equals(i.Value, _selected));
-        _trigger.Text          = match.Label ?? _placeholder;
-        _trigger.IsPlaceholder = match.Label is null;
+        var cmp = EqualityComparer<T>.Default;
+        string? found = null;
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (cmp.Equals(_items[i].Value, _selected))
+            {
+                found = _items[i].Label;
+                break;
+            }
+        }
+        _trigger.Text          = found ?? _placeholder;
+        _trigger.IsPlaceholder = found is null;
     }
 
     private void RebuildList()
     {
         _menuList.Clear();
-        foreach (var (value, label) in _items)
+        _visibleItems.Clear();
+        _highlightedIndex = -1;
+
+        string query = _searchable && _searchInput is not null ? _searchInput.Value.Trim() : "";
+        bool hasQuery = query.Length > 0;
+
+        for (int i = 0; i < _items.Count; i++)
         {
+            var (value, label) = _items[i];
+            if (hasQuery && !label.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+
             var itemValue = value;
+            int visibleIndex = _visibleItems.Count;
             var item = new MenuItemWidget(
                 label,
-                onActivate: () =>
-                {
-                    SelectedValue = itemValue;
-                    _overlay.Close();
-                },
+                onActivate: () => SelectAndClose(itemValue),
                 isChecked: () => EqualityComparer<T>.Default.Equals(_selected, itemValue));
+            item.PointerEntered += _ => SetHighlightedIndex(visibleIndex);
+            _visibleItems.Add((itemValue, item));
             _menuList.Add(item);
+        }
+
+        if (_visibleItems.Count == 0 && hasQuery)
+        {
+            _menuList.Add(new EmptyStateRow("No matches"));
+        }
+    }
+
+    private sealed class EmptyStateRow : Widget
+    {
+        public EmptyStateRow(string text)
+        {
+            IsHitTestVisible = false;
+            AddChild(new Label
+            {
+                Text             = text,
+                Role             = TextRole.Small,
+                IsHitTestVisible = false,
+                ColorSource      = t => t.OnSurfaceMuted,
+            });
+        }
+
+        protected override Thickness DefaultPadding(Theme theme) => theme.MenuItemPadding;
+    }
+
+    private sealed class SearchField : TextInput
+    {
+        private readonly Func<KeyEventArgs, bool> _onPopupKey;
+
+        public SearchField(string placeholder, Func<KeyEventArgs, bool> onPopupKey, Action<string> onChanged)
+            : base(placeholder)
+        {
+            _onPopupKey = onPopupKey;
+            MinWidth = 0f;
+            ValueChanged += onChanged;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (_onPopupKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            base.OnKeyDown(e);
         }
     }
 
@@ -179,15 +405,17 @@ public class Dropdown<T> : Widget
     {
         private readonly Label _label;
         private readonly Action _onToggle;
+        private readonly Func<KeyEventArgs, bool> _onPopupKey;
         private bool _isOpen;
 
         private const float ChevronW = 28f;
 
-        public DropdownTrigger(Action onToggle)
+        public DropdownTrigger(Action onToggle, Func<KeyEventArgs, bool> onPopupKey)
         {
-            _onToggle    = onToggle;
-            MinWidth     = 120f;
-            Focusable    = true;
+            _onToggle   = onToggle;
+            _onPopupKey = onPopupKey;
+            MinWidth    = 120f;
+            Focusable   = true;
             _label = new Label
             {
                 IsHitTestVisible = false,
@@ -210,6 +438,12 @@ public class Dropdown<T> : Widget
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (_isOpen && _onPopupKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (!Activation.IsActivationKey(e) && !(Activation.IsOpenKey(e) && !_isOpen)) return;
             e.Handled = true;
             _onToggle();

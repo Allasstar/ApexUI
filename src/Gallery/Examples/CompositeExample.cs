@@ -19,6 +19,29 @@ public class CompositeExample : Widget
         var dropdownStatus = new Label { Text = "Selected: apple" };
         selectedFruit.Changed += v => dropdownStatus.Text = $"Selected: {v}";
 
+        var selectedCity = new Bindable<string>("Tokyo");
+        var searchableDropdown = new Dropdown<string>()
+            .WithSearch("Filter cities…")
+            .AddItem("Amsterdam", "Amsterdam")
+            .AddItem("Berlin",    "Berlin")
+            .AddItem("Chicago",   "Chicago")
+            .AddItem("Dublin",    "Dublin")
+            .AddItem("Edinburgh", "Edinburgh")
+            .AddItem("Florence",  "Florence")
+            .AddItem("Kyoto",     "Kyoto")
+            .AddItem("Lisbon",    "Lisbon")
+            .AddItem("Montreal",  "Montreal")
+            .AddItem("Oslo",      "Oslo")
+            .AddItem("Prague",    "Prague")
+            .AddItem("Seoul",     "Seoul")
+            .AddItem("Tokyo",     "Tokyo")
+            .AddItem("Vienna",    "Vienna")
+            .AddItem("Zurich",    "Zurich")
+            .Bind(selectedCity);
+
+        var searchableStatus = new Label { Text = "City: Tokyo" };
+        selectedCity.Changed += v => searchableStatus.Text = $"City: {v}";
+
         // ── Tooltip ───────────────────────────────────────────────────────────
         var tooltipBtn = new Tooltip(
             new Button("Hover me").WithVariant(ButtonVariant.Secondary),
@@ -116,6 +139,7 @@ public class CompositeExample : Widget
 
                 new Label { Text = "Dropdown", Bold = true, Role = TextRole.Heading },
                 new Row(dropdown, dropdownStatus) { Spacing = 16f },
+                new Row(searchableDropdown, searchableStatus) { Spacing = 16f },
 
                 new Separator { Margin = new Thickness(0, 4f) },
 

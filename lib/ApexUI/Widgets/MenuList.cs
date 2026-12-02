@@ -8,6 +8,7 @@ internal sealed class MenuList : Widget
 {
     private readonly Column _column;
     private readonly Scroll _scroll;
+    private Widget? _header;
 
     public MenuList(float minWidth = 160f, float maxHeight = 280f)
     {
@@ -21,8 +22,29 @@ internal sealed class MenuList : Widget
         AddChild(_scroll);
     }
 
-    public void Add(Widget item)  => _column.Add(item);
-    public void Clear()           => _column.RemoveAllChildren();
+    public Widget? Header
+    {
+        get => _header;
+        set
+        {
+            if (ReferenceEquals(_header, value)) return;
+            if (_header is not null) RemoveChild(_header);
+            _header = value;
+            if (_header is not null) AddChild(_header);
+            InvalidateLayout();
+        }
+    }
+
+    public bool ShowScrollbar
+    {
+        get => _scroll.ShowScrollbar;
+        set => _scroll.ShowScrollbar = value;
+    }
+
+    public void Add(Widget item)               => _column.Add(item);
+    public void Clear()                        => _column.RemoveAllChildren();
+    public void ScrollToTop()                  => _scroll.ScrollTo(0f, 0f);
+    public void ScrollIntoView(Widget target)  => _scroll.ScrollIntoView(target);
 
     protected override Thickness DefaultPadding(Theme theme) => theme.PopupPadding;
     protected override float DefaultCornerRadius(Theme theme) => theme.CornerRadiusPopup;
@@ -30,8 +52,33 @@ internal sealed class MenuList : Widget
     // Infinite height makes the Scroll report the items' natural height; MaxHeight caps it.
     protected override Size MeasureCore(Size available)
     {
+        float width = float.IsFinite(available.Width) ? available.Width : 0f;
+        if (_header is null)
+        {
+            _scroll.Measure(new Size(available.Width, float.PositiveInfinity));
+            return new Size(Math.Max(width, _scroll.DesiredSize.Width), _scroll.DesiredSize.Height);
+        }
+
+        _header.Measure(new Size(available.Width, float.PositiveInfinity));
         _scroll.Measure(new Size(available.Width, float.PositiveInfinity));
-        return _scroll.DesiredSize;
+        float w = Math.Max(width, Math.Max(_header.DesiredSize.Width, _scroll.DesiredSize.Width));
+        float h = _header.DesiredSize.Height + Theme.SpacingXs + _scroll.DesiredSize.Height;
+        return new Size(w, h);
+    }
+
+    protected override void ArrangeCore(Rect content)
+    {
+        if (_header is null)
+        {
+            _scroll.Arrange(content);
+            return;
+        }
+
+        float headerH = _header.DesiredSize.Height;
+        _header.Arrange(new Rect(content.X, content.Y, content.Width, headerH));
+        float scrollY = content.Y + headerH + Theme.SpacingXs;
+        float scrollH = Math.Max(0f, content.Bottom - scrollY);
+        _scroll.Arrange(new Rect(content.X, scrollY, content.Width, scrollH));
     }
 
     // ── Drawing ───────────────────────────────────────────────────────────────
@@ -65,6 +112,12 @@ internal sealed class MenuItemWidget : Widget
         });
     }
 
+    public bool IsHighlighted
+    {
+        get;
+        set => SetRenderProperty(ref field, value);
+    }
+
     // Extra left padding holds the check indicator when one is used.
     protected override Thickness DefaultPadding(Theme theme)
     {
@@ -86,7 +139,7 @@ internal sealed class MenuItemWidget : Widget
         var t  = ctx.Theme;
         var bg = !IsEnabledInTree ? SKColor.Empty
                : IsPressed ? t.SurfacePressed
-               : IsHovered ? t.SurfaceHover
+               : IsHovered || IsHighlighted ? t.SurfaceHover
                : SKColor.Empty;
 
         if (bg != SKColor.Empty)

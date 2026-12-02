@@ -4,6 +4,12 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Searchable Dropdown and keyboard navigation
+- `Dropdown<T>`: new `Searchable`, `SearchPlaceholder`, `IsOpen`, and fluent `WithSearch(placeholder)` to show a pinned filter field at the top of the popup that filters items case-insensitively (with a `"No matches"` empty state) and resets on reopen.
+- `Dropdown<T>`: Up/Down arrow keys move the highlighted item (scrolling it into view), Enter selects the highlighted item, and Escape closes the popup and returns focus to the trigger — in both searchable and regular dropdowns.
+- Gallery: the Composite tab now includes a searchable `Dropdown<string>` sample.
+- 6 new tests.
+
 ### Dynamic MenuButton items
 - `MenuButton`: new `AddItem(label, action, Func<bool> isEnabled)` overload whose enabled state is re-evaluated each time the menu opens (matching `ContextMenu`).
 - 1 new test.
