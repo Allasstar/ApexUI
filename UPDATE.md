@@ -4,6 +4,10 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Mutable Tooltip text
+- `Tooltip`: new mutable `Text` property so hosts can update tooltip copy dynamically (e.g., disabled-state hints); setting an empty string hides and suppresses the tooltip overlay.
+- 1 new test.
+
 ### Searchable Dropdown and keyboard navigation
 - `Dropdown<T>`: new `Searchable`, `SearchPlaceholder`, `IsOpen`, and fluent `WithSearch(placeholder)` to show a pinned filter field at the top of the popup that filters items case-insensitively (with a `"No matches"` empty state) and resets on reopen.
 - `Dropdown<T>`: Up/Down arrow keys move the highlighted item (scrolling it into view), Enter selects the highlighted item, and Escape closes the popup and returns focus to the trigger — in both searchable and regular dropdowns.

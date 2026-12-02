@@ -7,10 +7,22 @@ public enum TooltipPosition { Below, Above, Right, Left }
 public sealed class Tooltip : Widget
 {
     private readonly Widget _child;
+    private readonly Label _label;
     private readonly Overlay _overlay;
     private readonly Action _show;
     private IDisposable? _delay;
     private bool _tooltipVisible;
+
+    public string Text
+    {
+        get => _label.Text;
+        set
+        {
+            if (_label.Text == value) return;
+            _label.Text = value;
+            if (string.IsNullOrEmpty(value)) Hide();
+        }
+    }
 
     public float ShowDelay { get; set; } = 0.6f;
     public TooltipPosition Position { get; set; } = TooltipPosition.Below;
@@ -20,14 +32,14 @@ public sealed class Tooltip : Widget
         _child = child;
         AddChild(child);
 
-        var label = new Label { Text = text, IsHitTestVisible = false };
+        _label = new Label { Text = text, IsHitTestVisible = false };
         _overlay = new Overlay
         {
             DismissOnClickOutside = false,
             // Never under the pointer, so showing the tooltip does not end the hover that opened it.
             IsHitTestVisible = false,
         };
-        _overlay.Content = new PopupPanel(label, t => t.TooltipPadding, t => t.CornerRadiusSmall);
+        _overlay.Content = new PopupPanel(_label, t => t.TooltipPadding, t => t.CornerRadiusSmall);
 
         _show = Show;
     }
@@ -43,7 +55,7 @@ public sealed class Tooltip : Widget
 
     protected override void OnPointerEntered(PointerEventArgs e)
     {
-        if (_tooltipVisible || _delay is not null) return;
+        if (_tooltipVisible || _delay is not null || string.IsNullOrEmpty(_label.Text)) return;
         if (ShowDelay > 0f)
             _delay = Host!.Platform.StartTimer(TimeSpan.FromSeconds(ShowDelay), _show);
         else
