@@ -91,25 +91,38 @@ internal sealed class MenuList : Widget
 
 /// Shared clickable row for Dropdown and ContextMenu.
 /// When isChecked is provided, 20 px on the left is reserved for a ✓ indicator.
+/// When drawPreview is provided, a square preview slot sits between the check indicator and the label.
 internal sealed class MenuItemWidget : Widget
 {
     private readonly Func<bool>? _isChecked;
     private readonly Action _onActivate;
+    private readonly Action<DrawContext, Rect>? _drawPreview;
+    private readonly float _previewSize;
+    private readonly Label _label;
 
-    private const float CheckW  = 20f;
+    private const float CheckW = 20f;
 
-    public MenuItemWidget(string text, Action onActivate, bool enabled = true, Func<bool>? isChecked = null)
+    public MenuItemWidget(
+        string text,
+        Action onActivate,
+        bool enabled = true,
+        Func<bool>? isChecked = null,
+        Action<DrawContext, Rect>? drawPreview = null,
+        float previewSize = float.NaN)
     {
-        _isChecked  = isChecked;
-        _onActivate = onActivate;
+        _isChecked   = isChecked;
+        _onActivate  = onActivate;
+        _drawPreview = drawPreview;
+        _previewSize = previewSize;
 
-        IsEnabled    = enabled;
-        AddChild(new Label
+        IsEnabled = enabled;
+        _label = new Label
         {
             Text             = text,
             IsHitTestVisible = false,
             ColorSource      = t => IsEnabledInTree ? t.OnSurface : t.OnSurfaceMuted,
-        });
+        };
+        AddChild(_label);
     }
 
     public bool IsHighlighted
@@ -118,14 +131,42 @@ internal sealed class MenuItemWidget : Widget
         set => SetRenderProperty(ref field, value);
     }
 
-    // Extra left padding holds the check indicator when one is used.
+    private float ResolvePreviewSize(Theme theme) => float.IsNaN(_previewSize) ? theme.SwatchSize : _previewSize;
+
+    // Extra left padding holds the check indicator and optional leading preview.
     protected override Thickness DefaultPadding(Theme theme)
     {
         var p = theme.MenuItemPadding;
-        return _isChecked is null ? p : p with { Left = p.Left + CheckW };
+        float left = p.Left;
+        if (_isChecked is not null) left += CheckW;
+        if (_drawPreview is not null)
+        {
+            float preview = ResolvePreviewSize(theme);
+            if (preview > 0f) left += preview + theme.SpacingSm;
+        }
+        return p with { Left = left };
     }
 
     protected override float DefaultCornerRadius(Theme theme) => theme.CornerRadiusControl;
+
+    protected override Size MeasureCore(Size available)
+    {
+        _label.Measure(available);
+        float h = _label.DesiredSize.Height;
+        if (_drawPreview is not null)
+        {
+            float preview = ResolvePreviewSize(Theme);
+            if (preview > h) h = preview;
+        }
+        return new Size(_label.DesiredSize.Width, h);
+    }
+
+    protected override void ArrangeCore(Rect content)
+    {
+        float labelH = _label.DesiredSize.Height;
+        float y = content.Y + (content.Height - labelH) * 0.5f;
+        _label.Arrange(new Rect(content.X, y, content.Width, labelH));
+    }
 
     protected override void OnClick(PointerEventArgs e)
     {
@@ -147,6 +188,19 @@ internal sealed class MenuItemWidget : Widget
 
         if (_isChecked is not null && _isChecked())
             ctx.FillCircle(LayoutBounds.X + t.MenuItemPadding.Left + CheckW * 0.5f, LayoutBounds.CenterY, 4f, t.Primary);
+
+        if (_drawPreview is not null)
+        {
+            float preview = ResolvePreviewSize(t);
+            if (preview > 0f)
+            {
+                float px = LayoutBounds.X + t.MenuItemPadding.Left + (_isChecked is null ? 0f : CheckW);
+                float py = LayoutBounds.CenterY - preview * 0.5f;
+                ctx.Canvas.Save();
+                _drawPreview(ctx, new Rect(px, py, preview, preview));
+                ctx.Canvas.Restore();
+            }
+        }
     }
 }
 

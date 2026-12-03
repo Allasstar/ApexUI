@@ -42,6 +42,23 @@ public class CompositeExample : Widget
         var searchableStatus = new Label { Text = "City: Tokyo" };
         selectedCity.Changed += v => searchableStatus.Text = $"City: {v}";
 
+        var selectedColor = new Bindable<SKColor>(new SKColor(0x37, 0x8A, 0xDD));
+        var previewDropdown = new Dropdown<SKColor>()
+            .WithPreview((ctx, color, rect) =>
+            {
+                ctx.FillRoundRect(rect, ctx.Theme.CornerRadiusSmall, color);
+                ctx.StrokeRoundRect(rect, ctx.Theme.CornerRadiusSmall, ctx.Theme.BorderSubtle);
+            })
+            .AddItem(new SKColor(0x37, 0x8A, 0xDD), "Ocean Blue")
+            .AddItem(new SKColor(0x1D, 0x9E, 0x75), "Emerald")
+            .AddItem(new SKColor(0xEF, 0x9F, 0x27), "Amber")
+            .AddItem(new SKColor(0xE2, 0x4B, 0x4A), "Crimson")
+            .AddItem(new SKColor(0x8B, 0x5C, 0xF6), "Violet")
+            .Bind(selectedColor);
+
+        var previewStatus = new Label { Text = "Swatch: #378ADD" };
+        selectedColor.Changed += c => previewStatus.Text = $"Swatch: #{c.Red:X2}{c.Green:X2}{c.Blue:X2}";
+
         // ── Tooltip ───────────────────────────────────────────────────────────
         var tooltipBtn = new Tooltip(
             new Button("Hover me").WithVariant(ButtonVariant.Secondary),
@@ -140,6 +157,7 @@ public class CompositeExample : Widget
                 new Label { Text = "Dropdown", Bold = true, Role = TextRole.Heading },
                 new Row(dropdown, dropdownStatus) { Spacing = 16f },
                 new Row(searchableDropdown, searchableStatus) { Spacing = 16f },
+                new Row(previewDropdown, previewStatus) { Spacing = 16f },
 
                 new Separator { Margin = new Thickness(0, 4f) },
 

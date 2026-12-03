@@ -17,6 +17,8 @@ public class Dropdown<T> : Widget
     private SearchField? _searchInput;
     private Bindable<T>? _binding;
     private bool _suppressBinding;
+    private Action<DrawContext, T, Rect>? _itemPreview;
+    private float _previewSize = float.NaN;
 
     private IDisposable? _itemsSubscription;
     private IDisposable? _bindingSubscription;
@@ -69,6 +71,33 @@ public class Dropdown<T> : Widget
 
     public bool IsOpen => _overlay.IsVisible;
 
+    public Action<DrawContext, T, Rect>? ItemPreview
+    {
+        get => _itemPreview;
+        set
+        {
+            if (_itemPreview == value) return;
+            _itemPreview = value;
+            SyncPreview();
+            RebuildList();
+            InvalidateLayout();
+        }
+    }
+
+    public float PreviewSize
+    {
+        get => float.IsNaN(_previewSize) ? Theme.SwatchSize : _previewSize;
+        set
+        {
+            if (float.IsNaN(_previewSize) && float.IsNaN(value)) return;
+            if (_previewSize == value) return;
+            _previewSize = value;
+            SyncPreview();
+            RebuildList();
+            InvalidateLayout();
+        }
+    }
+
     public event Action<T?>? SelectionChanged;
 
     public Dropdown()
@@ -78,7 +107,7 @@ public class Dropdown<T> : Widget
         _overlay = new Overlay { DismissOnClickOutside = true, MatchAnchorWidth = true };
         _overlay.Content = _menuList;
 
-        _trigger = new DropdownTrigger(ToggleOpen, HandlePopupKey) { Text = _placeholder, IsPlaceholder = true };
+        _trigger = new DropdownTrigger(ToggleOpen, HandlePopupKey, DrawSelectedPreview) { Text = _placeholder, IsPlaceholder = true };
         _overlay.Closed += OnOverlayClosed;
 
         AddChild(_trigger);
@@ -120,6 +149,16 @@ public class Dropdown<T> : Widget
     {
         SearchPlaceholder = placeholder;
         Searchable = true;
+        return this;
+    }
+
+    public Dropdown<T> WithPreview(Action<DrawContext, T, Rect> draw, float size = float.NaN)
+    {
+        _itemPreview = draw;
+        _previewSize = size;
+        SyncPreview();
+        RebuildList();
+        InvalidateLayout();
         return this;
     }
 
@@ -325,6 +364,19 @@ public class Dropdown<T> : Widget
         }
         _trigger.Text          = found ?? _placeholder;
         _trigger.IsPlaceholder = found is null;
+        if (_itemPreview is not null) _trigger.Invalidate();
+    }
+
+    private void SyncPreview()
+    {
+        _trigger.HasPreview = _itemPreview is not null;
+        _trigger.PreviewSize = _previewSize;
+    }
+
+    private void DrawSelectedPreview(DrawContext ctx, Rect bounds)
+    {
+        if (_itemPreview is null || _trigger.IsPlaceholder) return;
+        _itemPreview(ctx, _selected!, bounds);
     }
 
     private void RebuildList()
@@ -335,6 +387,7 @@ public class Dropdown<T> : Widget
 
         string query = _searchable && _searchInput is not null ? _searchInput.Value.Trim() : "";
         bool hasQuery = query.Length > 0;
+        var preview = _itemPreview;
 
         for (int i = 0; i < _items.Count; i++)
         {
@@ -343,10 +396,13 @@ public class Dropdown<T> : Widget
 
             var itemValue = value;
             int visibleIndex = _visibleItems.Count;
+            Action<DrawContext, Rect>? drawPreview = preview is null ? null : (ctx, rect) => preview(ctx, itemValue, rect);
             var item = new MenuItemWidget(
                 label,
                 onActivate: () => SelectAndClose(itemValue),
-                isChecked: () => EqualityComparer<T>.Default.Equals(_selected, itemValue));
+                isChecked: () => EqualityComparer<T>.Default.Equals(_selected, itemValue),
+                drawPreview: drawPreview,
+                previewSize: _previewSize);
             item.PointerEntered += _ => SetHighlightedIndex(visibleIndex);
             _visibleItems.Add((itemValue, item));
             _menuList.Add(item);
@@ -406,16 +462,20 @@ public class Dropdown<T> : Widget
         private readonly Label _label;
         private readonly Action _onToggle;
         private readonly Func<KeyEventArgs, bool> _onPopupKey;
+        private readonly Action<DrawContext, Rect> _drawPreview;
         private bool _isOpen;
+        private bool _hasPreview;
+        private float _previewSize = float.NaN;
 
         private const float ChevronW = 28f;
 
-        public DropdownTrigger(Action onToggle, Func<KeyEventArgs, bool> onPopupKey)
+        public DropdownTrigger(Action onToggle, Func<KeyEventArgs, bool> onPopupKey, Action<DrawContext, Rect> drawPreview)
         {
-            _onToggle   = onToggle;
-            _onPopupKey = onPopupKey;
-            MinWidth    = 120f;
-            Focusable   = true;
+            _onToggle    = onToggle;
+            _onPopupKey  = onPopupKey;
+            _drawPreview = drawPreview;
+            MinWidth     = 120f;
+            Focusable    = true;
             _label = new Label
             {
                 IsHitTestVisible = false,
@@ -428,7 +488,15 @@ public class Dropdown<T> : Widget
 
         public bool IsOpen { set => SetRenderProperty(ref _isOpen, value); }
 
-        public bool IsPlaceholder { get; set => SetRenderProperty(ref field, value); }
+        public bool IsPlaceholder { get; set => SetLayoutProperty(ref field, value); }
+
+        public bool HasPreview { get => _hasPreview; set => SetLayoutProperty(ref _hasPreview, value); }
+
+        public float PreviewSize { get => _previewSize; set => SetLayoutProperty(ref _previewSize, value); }
+
+        private bool ShowPreview => _hasPreview && !IsPlaceholder;
+
+        private float ResolvePreviewSize(Theme theme) => float.IsNaN(_previewSize) ? theme.SwatchSize : _previewSize;
 
         protected override void OnClick(PointerEventArgs e)
         {
@@ -449,14 +517,39 @@ public class Dropdown<T> : Widget
             _onToggle();
         }
 
-        // The chevron sits in the right padding.
+        // The chevron sits in the right padding; an optional preview sits in the left padding.
         protected override Thickness DefaultPadding(Theme theme)
         {
             var p = theme.InputPadding;
-            return new Thickness(p.Left, p.Top, ChevronW, p.Bottom);
+            float left = p.Left;
+            if (ShowPreview)
+            {
+                float preview = ResolvePreviewSize(theme);
+                if (preview > 0f) left += preview + theme.SpacingSm;
+            }
+            return new Thickness(left, p.Top, ChevronW, p.Bottom);
         }
 
         protected override float DefaultCornerRadius(Theme theme) => theme.CornerRadiusControl;
+
+        protected override Size MeasureCore(Size available)
+        {
+            _label.Measure(available);
+            float h = _label.DesiredSize.Height;
+            if (ShowPreview)
+            {
+                float preview = ResolvePreviewSize(Theme);
+                if (preview > h) h = preview;
+            }
+            return new Size(_label.DesiredSize.Width, h);
+        }
+
+        protected override void ArrangeCore(Rect content)
+        {
+            float labelH = _label.DesiredSize.Height;
+            float y = content.Y + (content.Height - labelH) * 0.5f;
+            _label.Arrange(new Rect(content.X, y, content.Width, labelH));
+        }
 
         // ── Drawing ──────────────────────────────────────────────────────────
 
@@ -470,6 +563,19 @@ public class Dropdown<T> : Widget
                    : t.Surface;
             ctx.FillRoundRect(lb, CornerRadius, bg);
             ctx.StrokeRoundRect(lb, CornerRadius, _isOpen ? t.Primary : t.Border, _isOpen ? 2f : 1f);
+
+            if (ShowPreview)
+            {
+                float preview = ResolvePreviewSize(t);
+                if (preview > 0f)
+                {
+                    float px = lb.X + t.InputPadding.Left;
+                    float py = lb.CenterY - preview * 0.5f;
+                    ctx.Canvas.Save();
+                    _drawPreview(ctx, new Rect(px, py, preview, preview));
+                    ctx.Canvas.Restore();
+                }
+            }
 
             float divX = lb.Right - ChevronW;
             ctx.DrawLine(divX, lb.Y + 6f, divX, lb.Bottom - 6f, t.BorderSubtle, cap: SKStrokeCap.Butt);

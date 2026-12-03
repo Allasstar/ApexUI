@@ -139,4 +139,82 @@ public class DropdownTests
         Assert.False(dropdown.IsOpen);
         Assert.Equal("c", dropdown.SelectedValue);
     }
+
+    [Fact]
+    public void ItemPreview_renders_in_trigger_for_selected_item_and_skips_placeholder()
+    {
+        var drawn = new List<(string Value, Rect Bounds)>();
+        var dropdown = new Dropdown<string>()
+            .WithPlaceholder("Pick...")
+            .WithPreview((_, value, rect) => drawn.Add((value, rect)))
+            .AddItem("a", "Alpha")
+            .AddItem("b", "Beta");
+
+        var (host, platform) = TestPlatform.Show(new PaddingBox(dropdown, 20f));
+        platform.Render().Dispose();
+
+        Assert.Empty(drawn);
+
+        dropdown.SelectedValue = "b";
+        platform.Render().Dispose();
+
+        Assert.Single(drawn);
+        Assert.Equal("b", drawn[0].Value);
+        Assert.Equal(host.Theme.SwatchSize, drawn[0].Bounds.Width);
+        Assert.Equal(host.Theme.SwatchSize, drawn[0].Bounds.Height);
+    }
+
+    [Fact]
+    public void ItemPreview_renders_each_item_in_open_popup_list()
+    {
+        var drawn = new List<(string Value, Rect Bounds)>();
+        var dropdown = new Dropdown<string>()
+            .WithPreview((_, value, rect) => drawn.Add((value, rect)))
+            .AddItem("a", "Alpha")
+            .AddItem("b", "Beta")
+            .AddItem("c", "Gamma")
+            .WithSelected("a");
+
+        var (_, platform) = TestPlatform.Show(new PaddingBox(dropdown, 20f));
+        platform.Render().Dispose();
+
+        var b = dropdown.WindowBounds;
+        platform.Click(b.CenterX, b.CenterY);
+        drawn.Clear();
+        platform.Render().Dispose();
+
+        Assert.True(dropdown.IsOpen);
+        // Trigger ("a") + 3 popup items ("a", "b", "c").
+        Assert.Equal(4, drawn.Count);
+        Assert.Contains(drawn, d => d.Value == "a");
+        Assert.Contains(drawn, d => d.Value == "b");
+        Assert.Contains(drawn, d => d.Value == "c");
+    }
+
+    [Fact]
+    public void ItemPreview_honors_custom_preview_size_and_redraws_on_selection_change()
+    {
+        var drawn = new List<(string Value, Rect Bounds)>();
+        var dropdown = new Dropdown<string>()
+            .WithPreview((_, value, rect) => drawn.Add((value, rect)), size: 28f)
+            .AddItem("a", "Alpha")
+            .AddItem("b", "Beta")
+            .WithSelected("a");
+
+        var (_, platform) = TestPlatform.Show(new PaddingBox(dropdown, 20f));
+        platform.Render().Dispose();
+
+        Assert.Single(drawn);
+        Assert.Equal("a", drawn[0].Value);
+        Assert.Equal(28f, drawn[0].Bounds.Width);
+        Assert.Equal(28f, drawn[0].Bounds.Height);
+        Assert.True(dropdown.WindowBounds.Height >= 28f);
+
+        drawn.Clear();
+        dropdown.SelectedValue = "b";
+        platform.Render().Dispose();
+
+        Assert.Single(drawn);
+        Assert.Equal("b", drawn[0].Value);
+    }
 }

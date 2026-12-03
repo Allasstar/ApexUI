@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Dropdown item previews
+- `Dropdown<T>`: new `ItemPreview` (`Action<DrawContext, T, Rect>?`), `PreviewSize` (defaults to `Theme.SwatchSize`), and fluent `WithPreview(draw, size)` to render a leading visual or thumbnail beside each item in the popup list and in the selected trigger button.
+- Gallery: the Composite tab now includes a swatch-preview `Dropdown<SKColor>` sample.
+- 3 new tests.
+
 ### Mutable Tooltip text
 - `Tooltip`: new mutable `Text` property so hosts can update tooltip copy dynamically (e.g., disabled-state hints); setting an empty string hides and suppresses the tooltip overlay.
 - 1 new test.
