@@ -251,34 +251,101 @@ public class LayoutExample : Widget
 
     private static Widget BuildAnchoredCanvas()
     {
+        var anchorPresets = new (string Name, Anchor Value)[]
+        {
+            ("Top-Left (0, 0)",          Anchor.TopLeft),
+            ("Top-Center (0.5, 0)",      Anchor.TopCenter),
+            ("Top-Right (1, 0)",         Anchor.TopRight),
+            ("Middle-Left (0, 0.5)",     Anchor.MiddleLeft),
+            ("Center (0.5, 0.5)",        Anchor.Center),
+            ("Middle-Right (1, 0.5)",    Anchor.MiddleRight),
+            ("Bottom-Left (0, 1)",       Anchor.BottomLeft),
+            ("Bottom-Center (0.5, 1)",   Anchor.BottomCenter),
+            ("Bottom-Right (1, 1)",      Anchor.BottomRight),
+        };
+
+        var slot = new RectSlot()
+            .WithAnchorAndPivot(Anchor.Center)
+            .WithSize(140f, 44f)
+            .WithInsets(12f);
+
+        var targetLabel = new Label { Text = "Target", Bold = true, Color = SKColors.White, HAlign = HAlign.Center, VAlign = VAlign.Center };
+        var target = new PaddingBox(targetLabel, new Thickness(12f, 8f))
+        {
+            BackgroundSource = t => t.Primary,
+            CornerRadius = 6f,
+        };
+
         var canvas = new Canvas
         {
-            Height = 160f,
+            Height = 190f,
             BackgroundSource = t => t.Background,
             CornerRadius = 6f,
         };
 
         canvas.Add(
-            new PaddingBox(new Label { Text = "Fill Width + Custom Height (top bar)", FontSize = 12f }, new Thickness(10f, 6f))
+            new PaddingBox(new Label { Text = "Fill Width + Custom Height (top bar)", FontSize = 12f }, new Thickness(10f, 5f))
             {
                 BackgroundSource = t => t.SurfaceHover,
                 CornerRadius = 4f,
             },
-            new RectSlot().WithFillWidth(left: 8f, right: 8f).WithHeight(28f).WithPosition(0f, 8f));
+            new RectSlot().WithFillWidth(left: 8f, right: 8f).WithHeight(26f).WithPosition(0f, 8f));
 
-        canvas.Add(
-            MakeTag("Center (Anchor & Pivot 0.5, 0.5)"),
-            new RectSlot().WithAnchorAndPivot(Anchor.Center));
+        canvas.Add(MakeTag("BL"), new RectSlot().WithAnchorAndPivot(Anchor.BottomLeft).WithPosition(8f, -8f));
+        canvas.Add(MakeTag("BR"), new RectSlot().WithAnchorAndPivot(Anchor.BottomRight).WithPosition(-8f, -8f));
+        canvas.Add(target, slot);
 
-        canvas.Add(
-            MakeTag("Bottom-Right (-8, -8)"),
-            new RectSlot().WithAnchorAndPivot(Anchor.BottomRight).WithPosition(-8f, -8f));
+        var status = new Label { Role = TextRole.Small };
+        void Apply()
+        {
+            canvas.SetSlot(target, slot);
+            status.Text = $"Anchor ({slot.Anchor.X:0.#}, {slot.Anchor.Y:0.#})  Pivot ({slot.Pivot.X:0.#}, {slot.Pivot.Y:0.#})  Pos ({slot.X:0}, {slot.Y:0})  W: {slot.WidthMode} ({slot.Width:0})  H: {slot.HeightMode} ({slot.Height:0})  Inset: {slot.Insets.Left:0}";
+        }
+        Apply();
 
-        canvas.Add(
-            MakeTag("Bottom-Left (+8, -8)"),
-            new RectSlot().WithAnchorAndPivot(Anchor.BottomLeft).WithPosition(8f, -8f));
+        var anchorDrop = new Dropdown<Anchor> { Width = 160f };
+        var pivotDrop  = new Dropdown<Anchor> { Width = 160f };
+        foreach (var (name, val) in anchorPresets)
+        {
+            anchorDrop.AddItem(val, name);
+            pivotDrop.AddItem(val, name);
+        }
+        anchorDrop.SelectedValue = Anchor.Center;
+        pivotDrop.SelectedValue  = Anchor.Center;
+        anchorDrop.SelectionChanged += a => { slot = slot.WithAnchor(a); Apply(); };
+        pivotDrop.SelectionChanged  += p => { slot = slot.WithPivot(p); Apply(); };
 
-        return canvas;
+        var widthMode = new ToggleGroup<SizeMode>()
+            .AddOption(SizeMode.Custom, "Custom")
+            .AddOption(SizeMode.Fill,   "Fill")
+            .AddOption(SizeMode.Wrap,   "Wrap");
+        widthMode.SelectedValue = SizeMode.Custom;
+        widthMode.SelectionChanged += m => { slot = slot with { WidthMode = m }; Apply(); };
+
+        var heightMode = new ToggleGroup<SizeMode>()
+            .AddOption(SizeMode.Custom, "Custom")
+            .AddOption(SizeMode.Fill,   "Fill")
+            .AddOption(SizeMode.Wrap,   "Wrap");
+        heightMode.SelectedValue = SizeMode.Custom;
+        heightMode.SelectionChanged += m => { slot = slot with { HeightMode = m }; Apply(); };
+
+        return new Column(
+            canvas,
+            status,
+            new Wrap(
+                new Row(new Label { Text = "Anchor", Role = TextRole.Small }, anchorDrop).WithSpacing(6f),
+                new Row(new Label { Text = "Pivot",  Role = TextRole.Small }, pivotDrop).WithSpacing(6f),
+                new Row(new Label { Text = "W Mode", Role = TextRole.Small }, widthMode).WithSpacing(6f),
+                new Row(new Label { Text = "H Mode", Role = TextRole.Small }, heightMode).WithSpacing(6f)
+            ).WithSpacing(12f, 8f),
+            new Wrap(
+                new Row(new Label { Text = "X",     Role = TextRole.Small }, new Slider { Min = -100f, Max = 100f, Value = 0f,   Width = 90f }.OnChange(v => { slot = slot with { X = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "Y",     Role = TextRole.Small }, new Slider { Min = -60f,  Max = 60f,  Value = 0f,   Width = 90f }.OnChange(v => { slot = slot with { Y = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "W",     Role = TextRole.Small }, new Slider { Min = 40f,   Max = 260f, Value = 140f, Width = 90f }.OnChange(v => { slot = slot with { Width = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "H",     Role = TextRole.Small }, new Slider { Min = 24f,   Max = 120f, Value = 44f,  Width = 90f }.OnChange(v => { slot = slot with { Height = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "Inset", Role = TextRole.Small }, new Slider { Min = 0f,    Max = 40f,  Value = 12f,  Width = 90f }.OnChange(v => { slot = slot.WithInsets(v); Apply(); })).WithSpacing(6f)
+            ).WithSpacing(12f, 8f)
+        ).WithSpacing(10f);
     }
 
     private static Widget MakeCard(Widget content)

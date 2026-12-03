@@ -7,9 +7,21 @@ public class ImageToggleExample : Widget
         var rasterImage = Image.FromBitmap(CreateGradientBitmap()).WithSize(280, 180);
         var svgImage    = Image.FromSvgString(SvgSource).WithSize(280, 180);
         var pixelImage  = Image.FromBitmap(CreatePixelBitmap()).WithSize(96, 96).WithSmoothing(false);
+        var nineSliceFill = NineSliceFill.Stretch;
+        float nineSliceInset = 12f;
+        float nineSliceScale = 1f;
         var nineSliceImage = Image.FromBitmap(CreateNineSliceFrameBitmap())
-            .WithSize(260, 72)
-            .WithNineSlice(12f, NineSliceFill.Stretch);
+            .WithSize(260, 84)
+            .WithNineSlice(nineSliceInset, nineSliceFill, nineSliceScale);
+        var nineSliceStatus = new Label()
+            .WithColor(SKColor.FromHex("#888888"))
+            .WithSize(13f);
+        void SyncNineSlice()
+        {
+            nineSliceImage.NineSlice = new NineSlice(nineSliceInset, nineSliceFill, nineSliceScale);
+            nineSliceStatus.WithText($"Box: {nineSliceImage.Width:0}×{nineSliceImage.Height:0}  |  Inset: {nineSliceInset:0} px  |  Scale: {nineSliceScale:0.0}×  |  Fill: {nineSliceFill}");
+        }
+        SyncNineSlice();
 
         var dropped    = Image.FromBitmap(CreatePixelBitmap()).WithSize(160, 120);
         var dropStatus = new Label()
@@ -58,11 +70,22 @@ public class ImageToggleExample : Widget
                 // 9-slice image
                 new Label().WithText("9-Slice Image").WithSize(16).AsBold(),
                 nineSliceImage,
+                nineSliceStatus,
                 new Row(
-                    new Toggle(false, "Tile edges & center").OnChange(v =>
-                        nineSliceImage.NineSlice = new NineSlice(12f, v ? NineSliceFill.Tile : NineSliceFill.Stretch)),
-                    new Slider { Min = 80f, Max = 420f, Value = 260f, Width = 180f }.OnChange(v => nineSliceImage.Width = v)
-                ).WithSpacing(16),
+                    new ToggleGroup<NineSliceFill>()
+                        .AddOption(NineSliceFill.Stretch, "Stretch")
+                        .AddOption(NineSliceFill.Tile, "Tile")
+                        .WithSelected(NineSliceFill.Stretch)
+                        .OnChange(v => { nineSliceFill = v; SyncNineSlice(); }),
+                    new Label().WithText("W:").WithSize(12),
+                    new Slider { Min = 20f, Max = 420f, Value = 260f, Width = 110f }.OnChange(v => { nineSliceImage.Width = v; SyncNineSlice(); }),
+                    new Label().WithText("H:").WithSize(12),
+                    new Slider { Min = 20f, Max = 180f, Value = 84f, Width = 100f }.OnChange(v => { nineSliceImage.Height = v; SyncNineSlice(); }),
+                    new Label().WithText("Inset:").WithSize(12),
+                    new Slider { Min = 2f, Max = 16f, Value = 12f, Width = 80f }.OnChange(v => { nineSliceInset = v; SyncNineSlice(); }),
+                    new Label().WithText("Scale:").WithSize(12),
+                    new Slider { Min = 0.5f, Max = 2.5f, Value = 1f, Width = 80f }.OnChange(v => { nineSliceScale = v; SyncNineSlice(); })
+                ).WithSpacing(8),
 
                 // File drop from the system
                 new Label().WithText("Dropped files").WithSize(16).AsBold(),
