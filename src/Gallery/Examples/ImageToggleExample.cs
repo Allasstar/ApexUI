@@ -7,6 +7,9 @@ public class ImageToggleExample : Widget
         var rasterImage = Image.FromBitmap(CreateGradientBitmap()).WithSize(280, 180);
         var svgImage    = Image.FromSvgString(SvgSource).WithSize(280, 180);
         var pixelImage  = Image.FromBitmap(CreatePixelBitmap()).WithSize(96, 96).WithSmoothing(false);
+        var nineSliceImage = Image.FromBitmap(CreateNineSliceFrameBitmap())
+            .WithSize(260, 72)
+            .WithNineSlice(12f, NineSliceFill.Stretch);
 
         var dropped    = Image.FromBitmap(CreatePixelBitmap()).WithSize(160, 120);
         var dropStatus = new Label()
@@ -52,6 +55,15 @@ public class ImageToggleExample : Widget
                     ).WithSpacing(6)
                 ).WithSpacing(24),
 
+                // 9-slice image
+                new Label().WithText("9-Slice Image").WithSize(16).AsBold(),
+                nineSliceImage,
+                new Row(
+                    new Toggle(false, "Tile edges & center").OnChange(v =>
+                        nineSliceImage.NineSlice = new NineSlice(12f, v ? NineSliceFill.Tile : NineSliceFill.Stretch)),
+                    new Slider { Min = 80f, Max = 420f, Value = 260f, Width = 180f }.OnChange(v => nineSliceImage.Width = v)
+                ).WithSpacing(16),
+
                 // File drop from the system
                 new Label().WithText("Dropped files").WithSize(16).AsBold(),
                 dropStatus,
@@ -82,6 +94,21 @@ public class ImageToggleExample : Widget
             ).WithSpacing(12),
             all: 24
         ));
+    }
+
+    private static SKBitmap CreateNineSliceFrameBitmap()
+    {
+        const int S = 36, R = 10;
+        var bmp = new SKBitmap(S, S);
+        using var canvas = new SKCanvas(bmp);
+        canvas.Clear(SKColors.Transparent);
+        using var fill = new SKPaint { Color = new SKColor(0x31, 0x32, 0x44), IsAntialias = true };
+        using var border = new SKPaint { Color = new SKColor(0x89, 0xB4, 0xFA), Style = SKPaintStyle.Stroke, StrokeWidth = 3f, IsAntialias = true };
+        using var dot = new SKPaint { Color = new SKColor(0x58, 0x5B, 0x70), IsAntialias = true };
+        canvas.DrawRoundRect(new SKRect(2, 2, S - 2, S - 2), R, R, fill);
+        canvas.DrawRoundRect(new SKRect(2, 2, S - 2, S - 2), R, R, border);
+        canvas.DrawCircle(S * 0.5f, S * 0.5f, 3f, dot);
+        return bmp;
     }
 
     private static SKBitmap CreatePixelBitmap()

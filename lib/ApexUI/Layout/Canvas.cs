@@ -1,30 +1,55 @@
 namespace ApexUI.Layout;
 
-/// Children positioned at explicit X/Y coordinates relative to the Canvas origin.
-/// Size of each child is its natural DesiredSize unless explicit W/H is provided.
+/// Children positioned at explicit X/Y coordinates or via anchored RectSlot rules
+/// (parent anchor, child pivot/origin, and per-axis Custom / Fill / Wrap sizing).
 public class Canvas : Widget
 {
-    private sealed class Placement(float x, float y, float width, float height)
+    private sealed class Placement(RectSlot slot)
     {
-        public float X = x, Y = y;
-        public readonly float Width = width, Height = height;
+        public RectSlot Slot = slot;
     }
 
     /// Add a child at (x, y); child sizes itself naturally.
     public Canvas Add(Widget child, float x, float y)
-        => AddAt(child, x, y, float.NaN, float.NaN);
+        => Add(child, new RectSlot { X = x, Y = y, WidthMode = SizeMode.Wrap, HeightMode = SizeMode.Wrap });
 
     /// Add a child at (x, y) with an explicit size.
     public Canvas Add(Widget child, float x, float y, float width, float height)
-        => AddAt(child, x, y, width, height);
+        => Add(child, new RectSlot
+        {
+            X = x,
+            Y = y,
+            Width = width,
+            Height = height,
+            WidthMode = float.IsNaN(width) ? SizeMode.Wrap : SizeMode.Custom,
+            HeightMode = float.IsNaN(height) ? SizeMode.Wrap : SizeMode.Custom,
+        });
 
-    /// Move an already-added child to a new position.
+    /// Add a child with full anchored rect placement (anchor, pivot, offset, per-axis sizing and insets).
+    public Canvas Add(Widget child, RectSlot slot)
+    {
+        AddChild(child);
+        SetParentData(child, new Placement(slot));
+        return this;
+    }
+
+    /// Move an already-added child to a new offset position, keeping its anchor, pivot and sizing.
     public Canvas Move(Widget child, float x, float y)
     {
         if (child.Parent == this && GetParentData(child) is Placement p)
         {
-            p.X = x;
-            p.Y = y;
+            p.Slot = p.Slot with { X = x, Y = y };
+            InvalidateLayout();
+        }
+        return this;
+    }
+
+    /// Update the full RectSlot of an already-added child.
+    public Canvas SetSlot(Widget child, RectSlot slot)
+    {
+        if (child.Parent == this && GetParentData(child) is Placement p)
+        {
+            p.Slot = slot;
             InvalidateLayout();
         }
         return this;
@@ -43,11 +68,45 @@ public class Canvas : Widget
         foreach (var child in Children)
         {
             if (!child.IsVisible || GetParentData(child) is not Placement p) continue;
-            child.Measure(new Size(
-                float.IsNaN(p.Width)  ? float.PositiveInfinity : p.Width,
-                float.IsNaN(p.Height) ? float.PositiveInfinity : p.Height));
-            maxX = Math.Max(maxX, p.X + SlotWidth(child, p));
-            maxY = Math.Max(maxY, p.Y + SlotHeight(child, p));
+            RectSlot s = p.Slot;
+
+            float availW = s.WidthMode switch
+            {
+                SizeMode.Custom when !float.IsNaN(s.Width) => MathF.Max(0f, s.Width),
+                SizeMode.Fill when float.IsFinite(available.Width) => MathF.Max(0f, available.Width - s.Insets.Horizontal),
+                _ => float.PositiveInfinity,
+            };
+            float availH = s.HeightMode switch
+            {
+                SizeMode.Custom when !float.IsNaN(s.Height) => MathF.Max(0f, s.Height),
+                SizeMode.Fill when float.IsFinite(available.Height) => MathF.Max(0f, available.Height - s.Insets.Vertical),
+                _ => float.PositiveInfinity,
+            };
+
+            child.Measure(new Size(availW, availH));
+
+            float w = s.WidthMode switch
+            {
+                SizeMode.Custom when !float.IsNaN(s.Width) => MathF.Max(0f, s.Width),
+                SizeMode.Fill => child.DesiredSize.Width + s.Insets.Horizontal,
+                _ => child.DesiredSize.Width,
+            };
+            float h = s.HeightMode switch
+            {
+                SizeMode.Custom when !float.IsNaN(s.Height) => MathF.Max(0f, s.Height),
+                SizeMode.Fill => child.DesiredSize.Height + s.Insets.Vertical,
+                _ => child.DesiredSize.Height,
+            };
+
+            float extentX = s.WidthMode == SizeMode.Fill
+                ? w
+                : s.Anchor.X == 0f && s.Pivot.X == 0f ? s.X + w : MathF.Max(w, s.X + w * (1f - s.Pivot.X));
+            float extentY = s.HeightMode == SizeMode.Fill
+                ? h
+                : s.Anchor.Y == 0f && s.Pivot.Y == 0f ? s.Y + h : MathF.Max(h, s.Y + h * (1f - s.Pivot.Y));
+
+            maxX = MathF.Max(maxX, extentX);
+            maxY = MathF.Max(maxY, extentY);
         }
         return new Size(maxX, maxY);
     }
@@ -57,17 +116,29 @@ public class Canvas : Widget
         foreach (var child in Children)
         {
             if (!child.IsVisible || GetParentData(child) is not Placement p) continue;
-            child.Arrange(new Rect(finalRect.X + p.X, finalRect.Y + p.Y, SlotWidth(child, p), SlotHeight(child, p)));
+            RectSlot s = p.Slot;
+
+            float w = s.WidthMode switch
+            {
+                SizeMode.Fill => MathF.Max(0f, finalRect.Width - s.Insets.Horizontal),
+                SizeMode.Custom when !float.IsNaN(s.Width) => MathF.Max(0f, s.Width),
+                _ => child.DesiredSize.Width,
+            };
+            float h = s.HeightMode switch
+            {
+                SizeMode.Fill => MathF.Max(0f, finalRect.Height - s.Insets.Vertical),
+                SizeMode.Custom when !float.IsNaN(s.Height) => MathF.Max(0f, s.Height),
+                _ => child.DesiredSize.Height,
+            };
+
+            float x = s.WidthMode == SizeMode.Fill
+                ? finalRect.X + s.Insets.Left
+                : finalRect.X + finalRect.Width * s.Anchor.X + s.X - w * s.Pivot.X;
+            float y = s.HeightMode == SizeMode.Fill
+                ? finalRect.Y + s.Insets.Top
+                : finalRect.Y + finalRect.Height * s.Anchor.Y + s.Y - h * s.Pivot.Y;
+
+            child.Arrange(new Rect(x, y, w, h));
         }
-    }
-
-    private static float SlotWidth(Widget child, Placement p)  => float.IsNaN(p.Width)  ? child.DesiredSize.Width  : p.Width;
-    private static float SlotHeight(Widget child, Placement p) => float.IsNaN(p.Height) ? child.DesiredSize.Height : p.Height;
-
-    private Canvas AddAt(Widget child, float x, float y, float w, float h)
-    {
-        AddChild(child);
-        SetParentData(child, new Placement(x, y, w, h));
-        return this;
     }
 }

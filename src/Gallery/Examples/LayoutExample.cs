@@ -74,6 +74,16 @@ public class LayoutExample : Widget
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
+                // ── Canvas — Anchored RectSlot ────────────────────────────────
+                new Label { Text = "Canvas — Anchored RectSlot", Bold = true, Role = TextRole.Heading },
+
+                MakeCard(new Column(
+                    new Label { Text = "Anchor, Pivot (origin), and per-axis Custom / Fill / Wrap sizing inside a Canvas:" },
+                    BuildAnchoredCanvas()
+                ).WithSpacing(8f)),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
                 // ── Grid — Square Tiles (1:1 aspect ratio) ───────────────────
                 new Label { Text = "Grid — Aspect Ratio (1:1 Square Tiles)", Bold = true, Role = TextRole.Heading },
 
@@ -238,6 +248,38 @@ public class LayoutExample : Widget
     }
 
     // ── Shared helpers ────────────────────────────────────────────────────────
+
+    private static Widget BuildAnchoredCanvas()
+    {
+        var canvas = new Canvas
+        {
+            Height = 160f,
+            BackgroundSource = t => t.Background,
+            CornerRadius = 6f,
+        };
+
+        canvas.Add(
+            new PaddingBox(new Label { Text = "Fill Width + Custom Height (top bar)", FontSize = 12f }, new Thickness(10f, 6f))
+            {
+                BackgroundSource = t => t.SurfaceHover,
+                CornerRadius = 4f,
+            },
+            new RectSlot().WithFillWidth(left: 8f, right: 8f).WithHeight(28f).WithPosition(0f, 8f));
+
+        canvas.Add(
+            MakeTag("Center (Anchor & Pivot 0.5, 0.5)"),
+            new RectSlot().WithAnchorAndPivot(Anchor.Center));
+
+        canvas.Add(
+            MakeTag("Bottom-Right (-8, -8)"),
+            new RectSlot().WithAnchorAndPivot(Anchor.BottomRight).WithPosition(-8f, -8f));
+
+        canvas.Add(
+            MakeTag("Bottom-Left (+8, -8)"),
+            new RectSlot().WithAnchorAndPivot(Anchor.BottomLeft).WithPosition(8f, -8f));
+
+        return canvas;
+    }
 
     private static Widget MakeCard(Widget content)
         => new PaddingBox(content, 16f)

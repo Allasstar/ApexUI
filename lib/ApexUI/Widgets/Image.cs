@@ -5,6 +5,9 @@ public enum ImageStretch { None, Fill, Uniform, UniformToFill }
 public class Image : Widget, IDisposable
 {
     private SKImage?        _raster;
+    private SKImage?        _gpuRaster;
+    private GRContext?      _gpuContext;
+    private bool            _gpuUploadTried;
     private SKPicture?      _vector;
     private Svg.Skia.SKSvg? _svgLoader;
     private float           _naturalW, _naturalH;
@@ -16,8 +19,15 @@ public class Image : Widget, IDisposable
         set => SetRenderProperty(ref field, value);
     } = ImageStretch.Uniform;
 
+    /// Optional 9-slice border configuration for raster images. When set, overrides Stretch.
+    public NineSlice? NineSlice
+    {
+        get;
+        set => SetRenderProperty(ref field, value);
+    }
+
     /// When false a raster image is drawn with nearest sampling, so scaled pixels stay sharp squares
-    /// (pixel art, previews of exact pixels). True (the default) samples linearly.
+    /// (pixel art, previews of exact pixels). True (the default) samples linearly with mipmaps.
     public bool Smoothing
     {
         get;
@@ -91,6 +101,17 @@ public class Image : Widget, IDisposable
     public Image WithSize(float w, float h)     { Width = w; Height = h; return this; }
     public Image KeepOnDetach()                 { DisposeOnDetach = false; return this; }
     public Image WithSmoothing(bool smooth)     { Smoothing = smooth; return this; }
+    public Image WithNineSlice(NineSlice? slice) { NineSlice = slice; return this; }
+    public Image WithNineSlice(float left, float top, float right, float bottom, NineSliceFill fill = NineSliceFill.Stretch, float scale = 1f)
+    {
+        NineSlice = new NineSlice(left, top, right, bottom, fill, scale);
+        return this;
+    }
+    public Image WithNineSlice(float all, NineSliceFill fill = NineSliceFill.Stretch, float scale = 1f)
+    {
+        NineSlice = new NineSlice(all, fill, scale);
+        return this;
+    }
 
     protected override void OnDetached()
     {
@@ -121,13 +142,44 @@ public class Image : Widget, IDisposable
         if (_disposed) return;
         if (LayoutBounds.Width <= 0 || LayoutBounds.Height <= 0) return;
         if (_naturalW <= 0 || _naturalH <= 0) return;
-
-        var dst = StretchRect(_naturalW, _naturalH, LayoutBounds, Stretch);
+        if (ctx.Canvas.QuickReject(LayoutBounds.ToSKRect())) return;
 
         if (_raster is not null)
-            ctx.DrawImage(_raster, dst, Smoothing ? DrawContext.LinearSampling : DrawContext.NearestSampling);
+        {
+            SKImage raster = ResolveRaster(ctx.Canvas);
+            SKSamplingOptions sampling = Smoothing ? DrawContext.LinearMipmapSampling : DrawContext.NearestSampling;
+            if (NineSlice is { } slice)
+                ctx.DrawNineSlice(raster, LayoutBounds, slice, sampling);
+            else
+                ctx.DrawImage(raster, StretchRect(_naturalW, _naturalH, LayoutBounds, Stretch), sampling);
+        }
         else if (_vector is not null)
+        {
+            var dst = StretchRect(_naturalW, _naturalH, LayoutBounds, Stretch);
             ctx.DrawPicture(_vector, dst, _naturalW, _naturalH);
+        }
+    }
+
+    private SKImage ResolveRaster(SKCanvas canvas)
+    {
+        if (canvas.Context is not GRContext grContext) return _raster!;
+
+        if (_gpuContext is not null && !ReferenceEquals(_gpuContext, grContext))
+        {
+            _gpuRaster?.Dispose();
+            _gpuRaster = null;
+            _gpuContext = null;
+            _gpuUploadTried = false;
+        }
+
+        if (_gpuRaster is not null) return _gpuRaster;
+        if (_gpuUploadTried) return _raster!;
+
+        _gpuContext = grContext;
+        _gpuUploadTried = true;
+        SKImage? uploaded = _raster!.ToTextureImage(grContext, mipmapped: true, budgeted: false);
+        if (!ReferenceEquals(uploaded, _raster)) _gpuRaster = uploaded;
+        return _gpuRaster ?? _raster!;
     }
 
     // ── Stretch helpers ──────────────────────────────────────────────────────
@@ -160,10 +212,12 @@ public class Image : Widget, IDisposable
 
     private void LoadRasterFile(string path)
     {
-        using var data = SKData.Create(path);
-        _raster   = SKImage.FromEncodedData(data);
-        _naturalW = _raster?.Width  ?? 0;
-        _naturalH = _raster?.Height ?? 0;
+        using SKBitmap? bitmap = SKBitmap.Decode(path);
+        if (bitmap is null) return;
+        bitmap.SetImmutable();
+        _raster   = SKImage.FromBitmap(bitmap);
+        _naturalW = _raster.Width;
+        _naturalH = _raster.Height;
     }
 
     private void LoadSvgFile(string path)
@@ -190,9 +244,13 @@ public class Image : Widget, IDisposable
 
     private void ReleaseContent()
     {
+        _gpuRaster?.Dispose();
         _raster?.Dispose();
         _vector?.Dispose();
         _svgLoader?.Dispose();
+        _gpuRaster = null;
+        _gpuContext = null;
+        _gpuUploadTried = false;
         _raster = null;
         _vector = null;
         _svgLoader = null;

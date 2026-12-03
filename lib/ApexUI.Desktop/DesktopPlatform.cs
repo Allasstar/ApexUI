@@ -258,6 +258,8 @@ public sealed class DesktopPlatform : IPlatform
     {
         _gl        = _window.CreateOpenGL();
         _grContext = GRContext.CreateGl(GRGlInterface.Create());
+        // Skia's default 96 MB GPU resource cache evicts large textures and offscreen surfaces every frame.
+        _grContext?.SetResourceCacheLimit(512L * 1024 * 1024);
         _contentScale = ContentScale.For(_window);
 
         if (_iconPath is not null)

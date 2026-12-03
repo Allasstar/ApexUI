@@ -4,6 +4,14 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### GPU image caching, 9-slice images, and anchored Canvas slots
+- `DesktopPlatform`: raised the `GRContext` GPU resource cache limit from 96 MB to 512 MB so large textures and offscreen surfaces stay resident across frames.
+- `Image` and `DrawContext`: raster images are now decoded once to immutable bitmaps, uploaded lazily to persistent mipmapped GPU textures per `GRContext` (`budgeted: false`), sampled with `DrawContext.LinearMipmapSampling` when smoothing is enabled, and culled with `QuickReject`.
+- New `NineSlice` struct (`Left`, `Top`, `Right`, `Bottom`, `Fill` = `Stretch | Tile`, `Scale`) and `DrawContext.DrawNineSlice(...)` with clip-bounds culling for both regions and tile loops; exposed on `Image` via `NineSlice` and fluent `WithNineSlice(...)`.
+- `Canvas`: new `Add(child, RectSlot)` and `SetSlot(child, RectSlot)` overloads supporting normalized parent `Anchor`, child `Pivot` (origin), offset `X`/`Y`, per-axis `SizeMode` (`Custom`, `Fill`, `Wrap`), and `Insets` for filled axes.
+- Gallery: `ImageToggleExample` now includes a resizable 9-slice sample (Stretch/Tile), and `LayoutExample` now includes an anchored `Canvas` sample.
+- 7 new tests.
+
 ### Dropdown item previews
 - `Dropdown<T>`: new `ItemPreview` (`Action<DrawContext, T, Rect>?`), `PreviewSize` (defaults to `Theme.SwatchSize`), and fluent `WithPreview(draw, size)` to render a leading visual or thumbnail beside each item in the popup list and in the selected trigger button.
 - Gallery: the Composite tab now includes a swatch-preview `Dropdown<SKColor>` sample.
