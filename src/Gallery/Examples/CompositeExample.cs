@@ -59,6 +59,24 @@ public class CompositeExample : Widget
         var previewStatus = new Label { Text = "Swatch: #378ADD" };
         selectedColor.Changed += c => previewStatus.Text = $"Swatch: #{c.Red:X2}{c.Green:X2}{c.Blue:X2}";
 
+        // ── SwatchGrid ────────────────────────────────────────────────────────
+        var gridStatus = new Label { Text = "Picked: none" };
+        var swatchGrid = new SwatchGrid<SKColor>()
+            .WithTileWidth(68f)
+            .WithThumbSize(34f)
+            .WithPreview((ctx, color, rect) =>
+            {
+                ctx.FillCircle(rect.CenterX, rect.CenterY, MathF.Min(rect.Width, rect.Height) * 0.45f, color);
+                ctx.StrokeCircle(rect.CenterX, rect.CenterY, MathF.Min(rect.Width, rect.Height) * 0.45f, ctx.Theme.BorderSubtle, 1f);
+            })
+            .AddItem(new SKColor(0x37, 0x8A, 0xDD), "Ocean")
+            .AddItem(new SKColor(0x1D, 0x9E, 0x75), "Emerald")
+            .AddItem(new SKColor(0xEF, 0x9F, 0x27), "Amber")
+            .AddItem(new SKColor(0xE2, 0x4B, 0x4A), "Crimson")
+            .AddItem(new SKColor(0x8B, 0x5C, 0xF6), "Violet")
+            .AddItem(new SKColor(0xEC, 0x48, 0x99), "Rose")
+            .OnActivate(c => gridStatus.Text = $"Picked: #{c.Red:X2}{c.Green:X2}{c.Blue:X2}");
+
         // ── Tooltip ───────────────────────────────────────────────────────────
         var tooltipBtn = new Tooltip(
             new Button("Hover me").WithVariant(ButtonVariant.Secondary),
@@ -158,6 +176,12 @@ public class CompositeExample : Widget
                 new Row(dropdown, dropdownStatus) { Spacing = 16f },
                 new Row(searchableDropdown, searchableStatus) { Spacing = 16f },
                 new Row(previewDropdown, previewStatus) { Spacing = 16f },
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                new Label { Text = "SwatchGrid", Bold = true, Role = TextRole.Heading },
+                swatchGrid,
+                gridStatus,
 
                 new Separator { Margin = new Thickness(0, 4f) },
 

@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### SwatchGrid
+- New `SwatchGrid<T>`: responsive uniform grid of visual tiles (swatches, thumbnails, presets) with `ItemPreview` callback, optional centered captions (`ShowLabels`), hover/selected states, `ItemActivated` (fires on click or Enter/Space even if already selected), `SelectionChanged`, keyboard navigation (arrows, Home/End, Enter/Space), clip-bounds culling, and zero-allocation redraws.
+- Gallery: the Composite tab now includes a `SwatchGrid<SKColor>` sample.
+- 6 new tests.
+
 ### GPU image caching, 9-slice images, and anchored Canvas slots
 - `DesktopPlatform`: raised the `GRContext` GPU resource cache limit from 96 MB to 512 MB so large textures and offscreen surfaces stay resident across frames.
 - `Image` and `DrawContext`: raster images are now decoded once to immutable bitmaps, uploaded lazily to persistent mipmapped GPU textures per `GRContext` (`budgeted: false`), sampled with `DrawContext.LinearMipmapSampling` when smoothing is enabled, and culled with `QuickReject`.
