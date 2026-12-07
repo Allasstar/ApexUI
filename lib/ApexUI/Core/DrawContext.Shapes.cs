@@ -66,16 +66,22 @@ public sealed partial class DrawContext
 
     public void FillTriangle(float x0, float y0, float x1, float y1, float x2, float y2, SKColor color)
     {
-        var path = EmptyPath();
-        path.MoveTo(x0, y0); path.LineTo(x1, y1); path.LineTo(x2, y2); path.Close();
-        Canvas.DrawPath(path, FillPaint(color));
+        var m = new SKMatrix(
+            x1 - x0, x2 - x0, x0,
+            y1 - y0, y2 - y0, y0,
+            0f,      0f,      1f);
+        Canvas.Save();
+        Canvas.Concat(in m);
+        Canvas.DrawPath(_unitTriangle, FillPaint(color));
+        Canvas.Restore();
     }
 
     public void StrokeTriangle(float x0, float y0, float x1, float y1, float x2, float y2,
         SKColor color, float thickness = 1f, SKStrokeJoin join = SKStrokeJoin.Round)
     {
-        var path = EmptyPath();
-        path.MoveTo(x0, y0); path.LineTo(x1, y1); path.LineTo(x2, y2); path.Close();
+        var b = EmptyPathBuilder();
+        b.MoveTo(x0, y0); b.LineTo(x1, y1); b.LineTo(x2, y2); b.Close();
+        using var path = b.Detach();
         Canvas.DrawPath(path, StrokePaint(color, thickness, join: join));
     }
 
@@ -91,21 +97,21 @@ public sealed partial class DrawContext
     public void DrawChevron(float cx, float cy, float size, bool pointUp, SKColor color, float thickness = 1.5f)
     {
         float sign = pointUp ? -1f : 1f;
-        var path = EmptyPath();
-        path.MoveTo(cx - size, cy - sign * size * 0.5f);
-        path.LineTo(cx,        cy + sign * size * 0.5f);
-        path.LineTo(cx + size, cy - sign * size * 0.5f);
-        Canvas.DrawPath(path, StrokePaint(color, thickness, SKStrokeCap.Round, SKStrokeJoin.Round));
+        float topY = cy - sign * size * 0.5f;
+        float midY = cy + sign * size * 0.5f;
+        var p = StrokePaint(color, thickness, SKStrokeCap.Round, SKStrokeJoin.Round);
+        Canvas.DrawLine(cx - size, topY, cx, midY, p);
+        Canvas.DrawLine(cx, midY, cx + size, topY, p);
     }
 
     /// ✓ checkmark centered at (cx, cy), scaled by size.
     public void DrawCheckmark(float cx, float cy, float size, SKColor color, float thickness = 2f)
     {
-        var path = EmptyPath();
-        path.MoveTo(cx - size * 0.45f, cy);
-        path.LineTo(cx - size * 0.05f, cy + size * 0.4f);
-        path.LineTo(cx + size * 0.5f,  cy - size * 0.35f);
-        Canvas.DrawPath(path, StrokePaint(color, thickness, SKStrokeCap.Round, SKStrokeJoin.Round));
+        float mx = cx - size * 0.05f;
+        float my = cy + size * 0.4f;
+        var p = StrokePaint(color, thickness, SKStrokeCap.Round, SKStrokeJoin.Round);
+        Canvas.DrawLine(cx - size * 0.45f, cy, mx, my, p);
+        Canvas.DrawLine(mx, my, cx + size * 0.5f, cy - size * 0.35f, p);
     }
 
     /// × cross centered at (cx, cy), scaled by size.

@@ -16,7 +16,8 @@ public sealed partial class DrawContext : IDisposable
     private readonly SKPaint _text   = new() { IsAntialias = true };
     private readonly SKPaint _shadow = new() { IsAntialias = true };
     private readonly SKPaint _layer  = new();
-    private readonly SKPath  _path   = new();
+    private readonly SKPathBuilder _pathBuilder = new();
+    private readonly SKPath _unitTriangle = CreateUnitTriangle();
     private readonly SKRoundRect _roundRect = new();
     private readonly Dictionary<float, SKMaskFilter> _blurs = new();
     private readonly TextBlobCache _textBlobs = new();
@@ -136,10 +137,20 @@ public sealed partial class DrawContext : IDisposable
         return _layer;
     }
 
-    internal SKPath EmptyPath()
+    internal SKPathBuilder EmptyPathBuilder()
     {
-        _path.Reset();
-        return _path;
+        _pathBuilder.Reset();
+        return _pathBuilder;
+    }
+
+    private static SKPath CreateUnitTriangle()
+    {
+        using var b = new SKPathBuilder();
+        b.MoveTo(0f, 0f);
+        b.LineTo(1f, 0f);
+        b.LineTo(0f, 1f);
+        b.Close();
+        return b.Detach();
     }
 
     public void Dispose()
@@ -151,7 +162,8 @@ public sealed partial class DrawContext : IDisposable
         _text.Dispose();
         _shadow.Dispose();
         _layer.Dispose();
-        _path.Dispose();
+        _pathBuilder.Dispose();
+        _unitTriangle.Dispose();
         _roundRect.Dispose();
         foreach (var filter in _blurs.Values) filter.Dispose();
         _blurs.Clear();

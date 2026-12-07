@@ -7,11 +7,11 @@ public sealed partial class DrawContext
     public void DrawImage(SKImage image, Rect dest)
     {
         var src = new SKRect(0, 0, image.Width, image.Height);
-        Canvas.DrawImage(image, src, dest.ToSKRect());
+        Canvas.DrawImage(image, src, dest.ToSKRect(), SKSamplingOptions.Default);
     }
 
     public void DrawImage(SKImage image, SKRect src, Rect dest)
-        => Canvas.DrawImage(image, src, dest.ToSKRect());
+        => Canvas.DrawImage(image, src, dest.ToSKRect(), SKSamplingOptions.Default);
 
     /// Linear filtering: smooth when an image is scaled.
     public static readonly SKSamplingOptions LinearSampling = new(SKFilterMode.Linear, SKMipmapMode.None);

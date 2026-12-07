@@ -151,11 +151,11 @@ public class GraphicsExample : Widget
 
         private static SKPath MakeFrame()
         {
-            var path = new SKPath();
-            path.AddRect(new SKRect(
+            using var builder = new SKPathBuilder();
+            builder.AddRect(new SKRect(
                 ViewportContentArea.X - 8f, ViewportContentArea.Y - 8f,
                 ViewportContentArea.Right + 8f, ViewportContentArea.Bottom + 8f));
-            return path;
+            return builder.Detach();
         }
     }
 

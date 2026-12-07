@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### SkiaSharp 4.159.0, Svg.Skia 5.2.5 & test dependency updates
+- Upgraded `SkiaSharp` and all `SkiaSharp.NativeAssets.*` packages (`Win32`, `macOS`, `Linux`, `WebAssembly`) from `3.119.4` to `4.159.0`, and `Svg.Skia` from `2.0.0.8` to `5.2.5`.
+- Updated `DrawContext` for SkiaSharp 4 (`SKSamplingOptions` on `DrawImage`, `SKPathBuilder` for `StrokeTriangle`, round-capped `DrawLine` for `DrawChevron`/`DrawCheckmark`, and cached unit triangle + `SKMatrix` for zero-allocation `FillTriangle`).
+- Upgraded `ApexUI.Tests` packages: `Microsoft.NET.Test.Sdk` (`18.12.0`), `xunit.runner.visualstudio` (`4.0.2`), and `coverlet.collector` (`10.1.1`).
+
 ### Gallery reorganization
 - Consolidated the 17 fragmented Gallery tabs into 9 logically grouped tabs (`Counter`, `Controls`, `Inputs`, `Layout`, `Data`, `Graphics`, `Overlays`, `System`, `Settings`) while keeping `CounterExample` and `SettingsExample` intact.
 - Grouped every ApexUI widget and layout feature under its matching domain: core controls & typography (`ControlsExample`), text/numeric/dropdown/swatch/reset inputs (`InputsExample`), workspace split panels + layout containers (`LayoutExample`), virtualized/list/tree/reorder/fold views (`DataExample`), viewport/color/gradient/direction/image/9-slice/file-drop (`GraphicsExample`), dialogs/menus/tooltips/toasts/overlays (`OverlaysExample`), and toolbars/key-hints/commands/platform dialogs (`SystemExample`).

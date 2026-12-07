@@ -8,9 +8,10 @@ public class DrawContextTests
         using var bitmap = new SKBitmap(40, 10);
         using var canvas = new SKCanvas(bitmap);
         using var ctx    = new DrawContext(canvas, Theme.Light, 1f);
-        using var line   = new SKPath();
-        line.MoveTo(0f, 5f);
-        line.LineTo(40f, 5f);
+        using var builder = new SKPathBuilder();
+        builder.MoveTo(0f, 5f);
+        builder.LineTo(40f, 5f);
+        using var line = builder.Detach();
         canvas.Clear(SKColors.White);
 
         ctx.StrokeDashedPath(line, SKColors.Black, 2f, 10f, 10f);
@@ -26,9 +27,10 @@ public class DrawContextTests
         using var bitmap = new SKBitmap(40, 10);
         using var canvas = new SKCanvas(bitmap);
         using var ctx    = new DrawContext(canvas, Theme.Light, 1f);
-        using var line   = new SKPath();
-        line.MoveTo(0f, 5f);
-        line.LineTo(40f, 5f);
+        using var builder = new SKPathBuilder();
+        builder.MoveTo(0f, 5f);
+        builder.LineTo(40f, 5f);
+        using var line = builder.Detach();
         canvas.Clear(SKColors.White);
 
         ctx.StrokeDashedPath(line, SKColors.Black, 2f, 10f, 10f);
