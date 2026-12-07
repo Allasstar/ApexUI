@@ -33,3 +33,6 @@ Desktop.ini
 *.log
 *.tmp
 *.temp
+
+# Copied from lib/ApexUI.Web/wwwroot/apexui.js on build
+src/Gallery.Web/wwwroot/apexui.js

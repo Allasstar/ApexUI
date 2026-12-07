@@ -83,8 +83,9 @@ public sealed partial class UiHost : IPlatformListener
         }
     }
 
-    // Shared by layout-time text measurement and every frame's DrawContext.
-    internal FontCache Fonts { get; } = new();
+    /// Shared by layout-time text measurement and every frame's DrawContext.
+    /// Register bundled typefaces here before Run when running without OS system fonts.
+    public FontCache Fonts { get; } = new();
 
     // Bumped when every widget's measurement may change (theme, font); widgets compare it with
     // the generation they were measured at instead of the host walking the tree.

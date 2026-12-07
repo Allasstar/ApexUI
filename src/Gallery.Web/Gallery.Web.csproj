@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <PropertyGroup>
+    <RootNamespace>ApexUI.Gallery</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\lib\ApexUI.Web\ApexUI.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Gallery\Examples\**\*.cs" Link="Examples\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="res\Inter-Regular.ttf" LogicalName="Inter-Regular.ttf" />
+    <EmbeddedResource Include="res\Inter-Bold.ttf" LogicalName="Inter-Bold.ttf" />
+  </ItemGroup>
+
+  <Target Name="SyncApexUiWebJs" BeforeTargets="BeforeBuild;ResolveStaticWebAssetsInputs">
+    <Copy SourceFiles="..\..\lib\ApexUI.Web\wwwroot\apexui.js" DestinationFiles="wwwroot\apexui.js" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

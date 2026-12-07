@@ -4,6 +4,12 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### WebAssembly backend (`ApexUI.Web`), bundled fonts, and `Gallery.Web`
+- `FontCache`: added `RegisterTypeface`, `RegisterDefault` (`SKTypeface`, `ReadOnlySpan<byte>`, `Stream`), and `GetTypeface` so apps without OS system fonts (such as WebAssembly) can register bundled regular/bold typefaces with automatic fallback. Exposed `UiHost.Fonts` publicly and updated `DrawContext.MakeTextFont` to resolve through `FontCache`.
+- New `ApexUI.Web` library (`lib/ApexUI.Web`): browser WebAssembly `IPlatform` backend (`WebPlatform`, `WebCanvasSurface`, `WebInput`, `WebInterop`, `wwwroot/apexui.js`) using a 2D `<canvas>` software `SKSurface` with zero-allocation `ImageData` blitting, `ResizeObserver` + HiDPI `devicePixelRatio` sizing with `ResizeFrameRate` throttling, `requestAnimationFrame` scheduling, pointer/wheel/keyboard/text input, pixel readback (`TryReadPixel`), cursors, and timers.
+- New `Gallery.Web` sample (`src/Gallery.Web`): `Microsoft.NET.Sdk.WebAssembly` host running all Gallery examples in the browser with bundled Inter Regular and Bold fonts.
+- 11 new tests (7 `FontCacheTests`, 4 `WebBackendTests`).
+
 ### SwatchGrid
 - New `SwatchGrid<T>`: responsive uniform grid of visual tiles (swatches, thumbnails, presets) with `ItemPreview` callback, optional centered captions (`ShowLabels`), hover/selected states, `ItemActivated` (fires on click or Enter/Space even if already selected), `SelectionChanged`, keyboard navigation (arrows, Home/End, Enter/Space), clip-bounds culling, and zero-allocation redraws.
 - Gallery: the Composite tab now includes a `SwatchGrid<SKColor>` sample.

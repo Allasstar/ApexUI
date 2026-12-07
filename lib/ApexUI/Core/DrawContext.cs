@@ -67,11 +67,7 @@ public sealed partial class DrawContext : IDisposable
 
     /// New font for custom drawing. The caller owns and disposes it; prefer GetFont in draw code.
     public SKFont MakeTextFont(float sizePx, bool bold = false)
-    {
-        // The font keeps its own reference to the typeface, so the wrapper can go now.
-        using var typeface = SKTypeface.FromFamilyName(FontFamily, bold ? SKFontStyle.Bold : SKFontStyle.Normal);
-        return new SKFont(typeface, sizePx);
-    }
+        => new(_fonts.GetTypeface(FontFamily, bold), sizePx);
 
     /// New text paint for custom drawing. The caller owns and disposes it.
     public SKPaint MakeTextPaint(SKColor color) => new()
