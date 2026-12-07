@@ -4,6 +4,13 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### `ApexUI.Web` WebGL2 GPU surface, browser clipboard, and input polish
+- `WebGlSurface` + `WebPlatform`: added GPU-accelerated WebGL2 rendering bound to Skia via Emscripten's `Module.GL` (`GRGlInterface.Create` / `GRContext.CreateGl` / `GRBackendRenderTarget`), with automatic fallback to the 2D Canvas software surface, `webglcontextlost`/`webglcontextrestored` recovery, `IsGpuAccelerated`, and `TryReadPixel` readback (with MSAA snapshot fallback).
+- Browser clipboard: wired trusted DOM `paste`, `copy`, and `cut` events in `apexui.js` and `WebPlatform` so `TextInput` and `TextArea` copy/cut/paste seamlessly with the OS clipboard without permission prompts, while keeping `navigator.clipboard.writeText` synced for programmatic copies. Updated `TextInput` and `TextArea` to accept `KeyGesture.PrimaryModifier` (`Cmd` on macOS) in addition to `Ctrl`.
+- Browser input & drag-and-drop: normalized `Meta` (`Cmd`) on macOS browsers to match `KeyGesture.PrimaryModifier`, expanded editor shortcut default-action prevention (`Cmd/Ctrl+A/D/E/G/K/O/P/S/Y/Z/+/-/0/[/]`, navigation keys), handled `pointercancel`, and added canvas file drag-and-drop (`WebDroppedFile`, `WebPlatform.TryGetDroppedFile`, `IPlatformListener.FilesDropped`).
+- `Gallery.Web`: exported Emscripten `GL` runtime method (`EmccExportedRuntimeMethod Include="GL"`) for WebGL2 GPU acceleration.
+- 3 new tests in `WebBackendTests`.
+
 ### WebAssembly backend (`ApexUI.Web`), bundled fonts, and `Gallery.Web`
 - `FontCache`: added `RegisterTypeface`, `RegisterDefault` (`SKTypeface`, `ReadOnlySpan<byte>`, `Stream`), and `GetTypeface` so apps without OS system fonts (such as WebAssembly) can register bundled regular/bold typefaces with automatic fallback. Exposed `UiHost.Fonts` publicly and updated `DrawContext.MakeTextFont` to resolve through `FontCache`.
 - New `ApexUI.Web` library (`lib/ApexUI.Web`): browser WebAssembly `IPlatform` backend (`WebPlatform`, `WebCanvasSurface`, `WebInput`, `WebInterop`, `wwwroot/apexui.js`) using a 2D `<canvas>` software `SKSurface` with zero-allocation `ImageData` blitting, `ResizeObserver` + HiDPI `devicePixelRatio` sizing with `ResizeFrameRate` throttling, `requestAnimationFrame` scheduling, pointer/wheel/keyboard/text input, pixel readback (`TryReadPixel`), cursors, and timers.

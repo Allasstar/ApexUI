@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmccExportedRuntimeMethod Include="GL" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\lib\ApexUI.Web\ApexUI.Web.csproj" />
   </ItemGroup>
 

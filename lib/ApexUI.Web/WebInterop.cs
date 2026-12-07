@@ -11,6 +11,7 @@ internal static partial class WebInterop
     [JSImport("attach", ModuleName)]
     internal static partial int Attach(
         string canvasId,
+        bool preferWebGl,
         [JSMarshalAs<JSType.Function<JSType.Number>>] Action<double> onFrame,
         [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, int, double> onResize,
         [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, double, double> onPointer,
@@ -20,6 +21,35 @@ internal static partial class WebInterop
         [JSMarshalAs<JSType.Function<JSType.Number>>] Action<int> onTimer,
         [JSMarshalAs<JSType.Function>] Action onUnload);
 
+    [JSImport("setClipboardHandlers", ModuleName)]
+    internal static partial void SetClipboardHandlers(
+        int handle,
+        [JSMarshalAs<JSType.Function<JSType.String, JSType.Number>>] Action<string, int> onPaste,
+        [JSMarshalAs<JSType.Function<JSType.Boolean, JSType.String>>] Func<bool, string?> onCopyOrCut);
+
+    [JSImport("setDropHandlers", ModuleName)]
+    internal static partial void SetDropHandlers(
+        int handle,
+        [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<double, double, int> onDropReady);
+
+    [JSImport("getDropFileName", ModuleName)]
+    internal static partial string GetDropFileName(int handle, int index);
+
+    [JSImport("getDropFileType", ModuleName)]
+    internal static partial string GetDropFileType(int handle, int index);
+
+    [JSImport("getDropFileData", ModuleName)]
+    internal static partial byte[] GetDropFileData(int handle, int index);
+
+    [JSImport("clearDropQueue", ModuleName)]
+    internal static partial void ClearDropQueue(int handle);
+
+    [JSImport("setGlContextHandlers", ModuleName)]
+    internal static partial void SetGlContextHandlers(
+        int handle,
+        [JSMarshalAs<JSType.Function>] Action onContextLost,
+        [JSMarshalAs<JSType.Function>] Action onContextRestored);
+
     [JSImport("detach", ModuleName)]
     internal static partial void Detach(int handle);
 
@@ -28,6 +58,21 @@ internal static partial class WebInterop
 
     [JSImport("requestFrame", ModuleName)]
     internal static partial void RequestFrame(int handle);
+
+    [JSImport("isWebGl", ModuleName)]
+    internal static partial bool IsWebGl(int handle);
+
+    [JSImport("isMacPlatform", ModuleName)]
+    internal static partial bool IsMacPlatform();
+
+    [JSImport("makeGlCurrent", ModuleName)]
+    internal static partial bool MakeGlCurrent(int handle);
+
+    [JSImport("getGlInfo", ModuleName)]
+    internal static partial int GetGlInfo(int handle);
+
+    [JSImport("fallbackTo2D", ModuleName)]
+    internal static partial bool FallbackTo2D(int handle);
 
     [JSImport("blit2D", ModuleName)]
     internal static partial void Blit2D(
@@ -52,7 +97,7 @@ internal static partial class WebInterop
     internal static partial void StopTimer(int handle, int timerId);
 
     [JSImport("writeClipboard", ModuleName)]
-    internal static partial void WriteClipboard(string text);
+    internal static partial void WriteClipboard(int handle, string text);
 
     [JSImport("nowMs", ModuleName)]
     internal static partial double NowMs();

@@ -352,6 +352,7 @@ public class TextInput : Widget
     protected override void OnKeyDown(KeyEventArgs e)
     {
         bool word = e.Ctrl;
+        bool primary = e.Ctrl || (KeyGesture.PrimaryModifier == KeyModifiers.Super && e.Super);
         switch (e.Key)
         {
             case Key.Backspace:
@@ -385,16 +386,16 @@ public class TextInput : Widget
                 Host?.ClearFocus();
                 e.Handled = true;
                 return;
-            case Key.A when e.Ctrl:
+            case Key.A when primary:
                 SelectAll();
                 break;
-            case Key.C when e.Ctrl:
+            case Key.C when primary:
                 Copy();
                 break;
-            case Key.X when e.Ctrl:
+            case Key.X when primary:
                 if (Copy()) DeleteSelection();
                 break;
-            case Key.V when e.Ctrl:
+            case Key.V when primary:
                 Paste();
                 break;
             default:

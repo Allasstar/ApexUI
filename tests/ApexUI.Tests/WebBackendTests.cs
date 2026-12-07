@@ -64,4 +64,50 @@ public class WebBackendTests
         Assert.False(surface.TryReadPixel(-1, 0, out _));
         Assert.False(surface.TryReadPixel(16, 0, out _));
     }
+
+    [Fact]
+    public void WebInput_maps_meta_to_control_on_mac_browsers()
+    {
+        int metaOnly = 8 << 4;
+        int metaShift = (1 | 8) << 4;
+
+        Assert.Equal(KeyModifiers.Super, WebInput.UnpackModifiers(metaOnly, mapMetaToControl: false));
+        Assert.Equal(KeyModifiers.Control, WebInput.UnpackModifiers(metaOnly, mapMetaToControl: true));
+        Assert.Equal(KeyModifiers.Control | KeyModifiers.Shift, WebInput.UnpackModifiers(metaShift, mapMetaToControl: true));
+    }
+
+    [Fact]
+    public void WebDropStore_registers_retrieves_and_clears_virtual_files()
+    {
+        var store = new WebDropStore();
+        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47];
+
+        string path1 = store.Add("logo.png", "image/png", pngBytes);
+        string path2 = store.Add("   ", "application/octet-stream", [1, 2]);
+
+        Assert.StartsWith("webdrop://", path1);
+        Assert.EndsWith("/logo.png", path1);
+        Assert.EndsWith("/file", path2);
+        Assert.NotEqual(path1, path2);
+
+        Assert.True(store.TryGet(path1, out var dropped));
+        Assert.Equal("logo.png", dropped.Name);
+        Assert.Equal("image/png", dropped.ContentType);
+        Assert.Equal(pngBytes, dropped.Data);
+
+        store.Clear();
+        Assert.False(store.TryGet(path1, out _));
+    }
+
+    [Fact]
+    public void WebGlSurface_uninitialized_reports_not_ready_and_rejects_reads()
+    {
+        using var glSurface = new WebGlSurface();
+        Assert.False(glSurface.IsReady);
+        Assert.Null(glSurface.Canvas);
+        Assert.False(glSurface.EnsureSize(16, 16, samples: 4, stencilBits: 8));
+        Assert.False(glSurface.TryReadPixel(0, 0, out _));
+        glSurface.HandleContextLost();
+        Assert.False(glSurface.IsReady);
+    }
 }

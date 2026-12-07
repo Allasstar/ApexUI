@@ -1,19 +1,26 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 
 namespace ApexUI.Web;
 
-/// Browser WebAssembly backend implementing IPlatform over an HTML5 canvas.
+/// Browser WebAssembly backend implementing IPlatform over an HTML5 canvas (WebGL2 with 2D fallback).
 [SupportedOSPlatform("browser")]
 public sealed class WebPlatform : IPlatform, IDisposable
 {
     private readonly string _canvasId;
-    private readonly WebCanvasSurface _surface = new();
+    private readonly bool _preferWebGl;
+    private readonly WebGlSurface _glSurface = new();
+    private readonly WebCanvasSurface _canvasSurface = new();
+    private readonly WebDropStore _dropStore = new();
     private readonly Dictionary<int, Action> _timers = new();
 
     private IPlatformListener? _listener;
     private string _title;
     private int _handle;
+    private bool _useWebGl;
+    private bool _contextLost;
+    private bool _isMacPlatform;
     private double _startTimeMs;
     private bool _frameRequested;
     private bool _hasInitialSize;
@@ -24,31 +31,43 @@ public sealed class WebPlatform : IPlatform, IDisposable
     private double _lastResizeApplyMs;
     private (float Width, float Height) _minimumSize;
     private string? _clipboardText;
+    private bool _clipboardWritten;
 
-    private WebPlatform(string canvasId, string title)
+    private WebPlatform(string canvasId, string title, bool preferWebGl)
     {
         _canvasId = canvasId;
         _title = title;
+        _preferWebGl = preferWebGl;
     }
 
     /// Loads the ApexUI JavaScript bridge module and creates a WebPlatform bound to canvasId.
     public static async Task<WebPlatform> CreateAsync(
         string canvasId = "apexui-canvas",
         string title = "ApexUI App",
-        string modulePath = "../apexui.js")
+        string modulePath = "../apexui.js",
+        bool preferWebGl = true)
     {
         await JSHost.ImportAsync(WebInterop.ModuleName, modulePath);
-        return new WebPlatform(canvasId, title);
+        return new WebPlatform(canvasId, title, preferWebGl);
     }
+
+    public bool IsGpuAccelerated => _useWebGl;
+
+    public bool TryGetDroppedFile(string virtualPath, [NotNullWhen(true)] out WebDroppedFile? file)
+        => _dropStore.TryGet(virtualPath, out file);
+
+    public void ClearDroppedFiles() => _dropStore.Clear();
 
     public void Run(IPlatformListener listener)
     {
         _listener = listener;
         _startTimeMs = WebInterop.NowMs();
+        _isMacPlatform = WebInterop.IsMacPlatform();
         WebInterop.SetTitle(_title);
 
         _handle = WebInterop.Attach(
             _canvasId,
+            _preferWebGl,
             OnFrame,
             OnResize,
             OnPointer,
@@ -57,6 +76,23 @@ public sealed class WebPlatform : IPlatform, IDisposable
             OnText,
             OnTimer,
             OnUnload);
+
+        WebInterop.SetClipboardHandlers(_handle, OnClipboardPaste, OnClipboardCopyOrCut);
+        WebInterop.SetDropHandlers(_handle, OnDropReady);
+        WebInterop.SetGlContextHandlers(_handle, OnContextLost, OnContextRestored);
+
+        if (WebInterop.IsWebGl(_handle))
+        {
+            if (_glSurface.Initialize())
+            {
+                _useWebGl = true;
+            }
+            else
+            {
+                WebInterop.FallbackTo2D(_handle);
+                _useWebGl = false;
+            }
+        }
 
         if (_minimumSize.Width > 0f || _minimumSize.Height > 0f)
             WebInterop.SetMinimumSize(_handle, _minimumSize.Width, _minimumSize.Height);
@@ -87,7 +123,8 @@ public sealed class WebPlatform : IPlatform, IDisposable
     public void SetClipboardText(string text)
     {
         _clipboardText = text;
-        WebInterop.WriteClipboard(text);
+        _clipboardWritten = true;
+        if (_handle != 0) WebInterop.WriteClipboard(_handle, text);
     }
 
     public void SetCursor(CursorShape cursor)
@@ -98,7 +135,12 @@ public sealed class WebPlatform : IPlatform, IDisposable
     public bool CanReadPixels => true;
 
     public bool TryReadPixel(int x, int y, out SKColor color)
-        => _surface.TryReadPixel(x, y, out color);
+    {
+        color = default;
+        if (_useWebGl)
+            return !_contextLost && _glSurface.TryReadPixel(x, y, out color);
+        return _canvasSurface.TryReadPixel(x, y, out color);
+    }
 
     public bool RepeatsKeys => true;
 
@@ -131,7 +173,9 @@ public sealed class WebPlatform : IPlatform, IDisposable
             _handle = 0;
         }
         _timers.Clear();
-        _surface.Dispose();
+        _dropStore.Clear();
+        _glSurface.Dispose();
+        _canvasSurface.Dispose();
     }
 
     private void StopTimer(int id)
@@ -169,12 +213,36 @@ public sealed class WebPlatform : IPlatform, IDisposable
     private void ApplyPendingResize(double nowMs)
     {
         if (!_resizePending) return;
+        if (_useWebGl && _contextLost) return;
+
         _resizePending = false;
         _hasInitialSize = true;
         _lastResizeApplyMs = nowMs;
 
-        if (_surface.EnsureSize(_pendingWidth, _pendingHeight))
+        bool ready = _useWebGl
+            ? EnsureGlSurface(_pendingWidth, _pendingHeight)
+            : _canvasSurface.EnsureSize(_pendingWidth, _pendingHeight);
+
+        if (ready)
             _listener?.Resize(_pendingWidth, _pendingHeight, _pendingDpr);
+    }
+
+    private bool EnsureGlSurface(int width, int height)
+    {
+        if (!WebInterop.MakeGlCurrent(_handle)) return false;
+
+        int glInfo = WebInterop.GetGlInfo(_handle);
+        int samples = (glInfo >> 8) & 0xFF;
+        int stencilBits = glInfo & 0xFF;
+        if (stencilBits <= 0) stencilBits = 8;
+
+        if (_glSurface.EnsureSize(width, height, samples, stencilBits))
+            return true;
+
+        // If GPU surface creation fails at runtime, fall back to the 2D software surface.
+        _glSurface.Dispose();
+        _useWebGl = false;
+        return WebInterop.FallbackTo2D(_handle) && _canvasSurface.EnsureSize(width, height);
     }
 
     private void OnFrame(double timestampMs)
@@ -185,23 +253,62 @@ public sealed class WebPlatform : IPlatform, IDisposable
         if (_resizePending)
             ApplyPendingResize(timestampMs);
 
-        var canvas = _surface.Canvas;
+        if (_useWebGl)
+        {
+            if (_contextLost || !WebInterop.MakeGlCurrent(_handle)) return;
+            var glCanvas = _glSurface.Canvas;
+            if (glCanvas is null) return;
+
+            var frameTime = TimeSpan.FromMilliseconds(Math.Max(0.0, timestampMs - _startTimeMs));
+            _listener.Render(glCanvas, frameTime);
+            _glSurface.Flush();
+            return;
+        }
+
+        var canvas = _canvasSurface.Canvas;
         if (canvas is null) return;
 
-        var frameTime = TimeSpan.FromMilliseconds(Math.Max(0.0, timestampMs - _startTimeMs));
-        _listener.Render(canvas, frameTime);
-        _surface.Flush();
+        var swFrameTime = TimeSpan.FromMilliseconds(Math.Max(0.0, timestampMs - _startTimeMs));
+        _listener.Render(canvas, swFrameTime);
+        _canvasSurface.Flush();
 
-        var pixels = _surface.WritablePixels;
+        var pixels = _canvasSurface.WritablePixels;
         if (!pixels.IsEmpty)
-            WebInterop.Blit2D(_handle, _surface.Width, _surface.Height, pixels);
+            WebInterop.Blit2D(_handle, _canvasSurface.Width, _canvasSurface.Height, pixels);
+    }
+
+    private void OnContextLost()
+    {
+        _contextLost = true;
+        _glSurface.HandleContextLost();
+    }
+
+    private void OnContextRestored()
+    {
+        _contextLost = false;
+        if (!_useWebGl) return;
+
+        if (_glSurface.Initialize())
+        {
+            _resizePending = _pendingWidth > 0 && _pendingHeight > 0;
+            RequestFrame();
+        }
+        else
+        {
+            _useWebGl = false;
+            if (WebInterop.FallbackTo2D(_handle) && _pendingWidth > 0 && _pendingHeight > 0)
+            {
+                _resizePending = true;
+                RequestFrame();
+            }
+        }
     }
 
     private void OnPointer(int packed, double x, double y)
     {
         if (_listener is null) return;
         int kind = packed & 0x3;
-        var modifiers = WebInput.UnpackModifiers(packed);
+        var modifiers = WebInput.UnpackModifiers(packed, _isMacPlatform);
 
         switch (kind)
         {
@@ -212,6 +319,7 @@ public sealed class WebPlatform : IPlatform, IDisposable
                 _listener.PointerDown((float)x, (float)y, WebInput.MapButton((packed >> 2) & 0x3), modifiers);
                 break;
             case WebInput.PointerUp:
+            case WebInput.PointerCancel:
                 _listener.PointerUp((float)x, (float)y, WebInput.MapButton((packed >> 2) & 0x3), modifiers);
                 break;
         }
@@ -221,7 +329,7 @@ public sealed class WebPlatform : IPlatform, IDisposable
     {
         if (_listener is null) return;
         int deltaMode = packed & 0x3;
-        var modifiers = WebInput.UnpackModifiers(packed);
+        var modifiers = WebInput.UnpackModifiers(packed, _isMacPlatform);
         var (dx, dy) = WebInput.NormalizeWheel(deltaX, deltaY, deltaMode);
         _listener.Wheel(dx, dy, modifiers);
     }
@@ -230,7 +338,7 @@ public sealed class WebPlatform : IPlatform, IDisposable
     {
         if (_listener is null) return;
         bool isDown = (packed & 1) != 0;
-        var modifiers = WebInput.UnpackModifiers(packed);
+        var modifiers = WebInput.UnpackModifiers(packed, _isMacPlatform);
         var key = WebInput.MapKey(code);
         if (isDown) _listener.KeyDown(key, modifiers);
         else _listener.KeyUp(key, modifiers);
@@ -240,6 +348,44 @@ public sealed class WebPlatform : IPlatform, IDisposable
     {
         if (_listener is null || string.IsNullOrEmpty(text)) return;
         _listener.TextEntered(text);
+    }
+
+    private void OnClipboardPaste(string text, int packedModifiers)
+    {
+        if (_listener is null) return;
+        _clipboardText = text;
+        var modifiers = WebInput.UnpackModifiers(packedModifiers, _isMacPlatform);
+        if ((modifiers & KeyGesture.PrimaryModifier) == 0)
+            modifiers |= KeyGesture.PrimaryModifier;
+        _listener.KeyDown(Key.V, modifiers);
+        _listener.KeyUp(Key.V, modifiers);
+    }
+
+    private string? OnClipboardCopyOrCut(bool isCut)
+    {
+        if (_listener is null) return null;
+        _clipboardWritten = false;
+        var key = isCut ? Key.X : Key.C;
+        _listener.KeyDown(key, KeyGesture.PrimaryModifier);
+        _listener.KeyUp(key, KeyGesture.PrimaryModifier);
+        return _clipboardWritten ? _clipboardText : null;
+    }
+
+    private void OnDropReady(double x, double y, int count)
+    {
+        if (count <= 0 || _handle == 0) return;
+
+        var paths = new string[count];
+        for (int i = 0; i < count; i++)
+        {
+            string name = WebInterop.GetDropFileName(_handle, i);
+            string type = WebInterop.GetDropFileType(_handle, i);
+            byte[] data = WebInterop.GetDropFileData(_handle, i);
+            paths[i] = _dropStore.Add(name, type, data);
+        }
+        WebInterop.ClearDropQueue(_handle);
+
+        _listener?.FilesDropped((float)x, (float)y, paths);
     }
 
     private void OnTimer(int id)

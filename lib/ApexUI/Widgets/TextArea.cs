@@ -300,6 +300,7 @@ public class TextArea : Widget
     protected override void OnKeyDown(KeyEventArgs e)
     {
         bool word = e.Ctrl;
+        bool primary = e.Ctrl || (KeyGesture.PrimaryModifier == KeyModifiers.Super && e.Super);
         bool keepColumn = false;
         switch (e.Key)
         {
@@ -336,7 +337,7 @@ public class TextArea : Widget
                 MoveCaret(word ? Value.Length : _lineStarts[line] + _lines[line].Length, e.Shift);
                 break;
             }
-            case Key.Enter or Key.KeypadEnter when e.Ctrl:
+            case Key.Enter or Key.KeypadEnter when primary:
                 Complete();
                 break;
             case Key.Enter or Key.KeypadEnter:
@@ -348,17 +349,17 @@ public class TextArea : Widget
                 Host?.ClearFocus();
                 e.Handled = true;
                 return;
-            case Key.A when e.Ctrl:
+            case Key.A when primary:
                 _selAnchor = 0;
                 _cursorPos = Value.Length;
                 break;
-            case Key.C when e.Ctrl:
+            case Key.C when primary:
                 Copy();
                 break;
-            case Key.X when e.Ctrl:
+            case Key.X when primary:
                 if (Copy()) DeleteSelection();
                 break;
-            case Key.V when e.Ctrl:
+            case Key.V when primary:
                 Paste();
                 break;
             default:

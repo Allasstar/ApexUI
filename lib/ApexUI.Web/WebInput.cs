@@ -2,9 +2,10 @@ namespace ApexUI.Web;
 
 internal static class WebInput
 {
-    public const int PointerMove = 0;
-    public const int PointerDown = 1;
-    public const int PointerUp   = 2;
+    public const int PointerMove   = 0;
+    public const int PointerDown   = 1;
+    public const int PointerUp     = 2;
+    public const int PointerCancel = 3;
 
     public static Key MapKey(string code) => code switch
     {
@@ -131,8 +132,13 @@ internal static class WebInput
         _ => PointerButton.None,
     };
 
-    public static KeyModifiers UnpackModifiers(int packed)
-        => (KeyModifiers)((packed >> 4) & 0xF);
+    public static KeyModifiers UnpackModifiers(int packed, bool mapMetaToControl = false)
+    {
+        var mods = (KeyModifiers)((packed >> 4) & 0xF);
+        if (mapMetaToControl && (mods & KeyModifiers.Super) != 0)
+            mods = (mods & ~KeyModifiers.Super) | KeyModifiers.Control;
+        return mods;
+    }
 
     public static (float DeltaX, float DeltaY) NormalizeWheel(double deltaX, double deltaY, int deltaMode)
     {
