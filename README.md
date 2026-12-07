@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>A minimal, pure-C# UI framework for Desktop and WebAssembly.</strong><br/>
-  No XAML, no markup languages, no code generators — clone the repo and build with plain C# and SkiaSharp.
+  No XAML, no markup languages, no code generators. Clone the repo and build with plain C# and SkiaSharp.
 </p>
 
 <p align="center">
@@ -40,10 +40,10 @@ Run `dotnet run --project src/Gallery` (Desktop) or `dotnet run --project src/Ga
 
 Most C# UI frameworks require a project wizard, a designer, XAML files, or a black-box package you can't easily inspect. ApexUI is the opposite:
 
-- **Zero setup** — clone, open, run. `dotnet run --project src/Gallery` is all you need.
-- **Readable, hackable core** — `lib/ApexUI/` (platform-neutral), `lib/ApexUI.Desktop/` (Silk.NET + OpenGL), and `lib/ApexUI.Web/` (WebAssembly + WebGL2 / 2D Canvas).
-- **Pure C#** — no XAML, no markup, no DSL, no source generators. Your UI is just C# code.
-- **Built for real tools** — pan/zoom `Viewport`, collapsible `SplitPanel` workspaces, scrubbable `NumberField` with units, `ColorPicker` with eyedropper, `GradientBar`, `DirectionPicker`, `TreeView`, `ReorderList`, `FoldList`, `CommandManager`, and zero-allocation redraws when idle.
+- **Zero setup:** clone, open, run. `dotnet run --project src/Gallery` is all you need.
+- **Readable, hackable core:** `lib/ApexUI/` (platform-neutral), `lib/ApexUI.Desktop/` (Silk.NET + OpenGL), and `lib/ApexUI.Web/` (WebAssembly + WebGL2 / 2D Canvas).
+- **Pure C#:** no XAML, no markup, no DSL, no source generators. Your UI is just C# code.
+- **Built for real tools:** pan/zoom `Viewport`, collapsible `SplitPanel` workspaces, scrubbable `NumberField` with units, `ColorPicker` with eyedropper, `GradientBar`, `DirectionPicker`, `TreeView`, `ReorderList`, `FoldList`, `CommandManager`, and no redraws while idle.
 
 ---
 
@@ -83,17 +83,17 @@ using ApexUI.Desktop;
 
 var example  = new MyWidget();
 var platform = new DesktopPlatform("My App", 900, 700)
-    .WithIcon("res/icon.svg");     // .svg / .ico / raster — call before Run()
+    .WithIcon("res/icon.svg");     // .svg, .ico or raster; call before Run()
 
 new UiHost(platform)
-    .BindUiScale(example.Scale)    // Bindable<float>  — 0.1 – 10
-    .BindDarkMode(example.Dark)    // Bindable<bool>   — true = Dark
-    .BindTheme(example.Preset)     // Bindable<string> — theme name from host.Themes
-    .BindFontFamily(example.Font)  // Bindable<string> — overrides the theme's font family
+    .BindUiScale(example.Scale)    // Bindable<float>: 0.1 to 10
+    .BindDarkMode(example.Dark)    // Bindable<bool>: true = dark
+    .BindTheme(example.Preset)     // Bindable<string>: theme name from host.Themes
+    .BindFontFamily(example.Font)  // Bindable<string>: overrides the theme's font family
     .Run(example);
 ```
 
-Each `Bind*` method wires a `Bindable<T>` to the matching host property — changing the bindable at runtime instantly updates the app. All methods return `this` for chaining.
+Each `Bind*` method wires a `Bindable<T>` to the matching host property, so changing the bindable at runtime updates the app instantly. All methods return `this` for chaining.
 
 Inside a widget, `Host` is the `UiHost` showing it (`null` until attached). Dialogs and overlays use it to open in the right window: `dialog.Show(Host!)`, `overlay.Open(Host!)`. `Host.Platform` exposes clipboard, cursor, timers, file dialogs, and window title.
 
@@ -102,7 +102,7 @@ Inside a widget, `Host` is the `UiHost` showing it (`null` until attached). Dial
 A widget is *attached* while it is in a tree shown by a `UiHost` (the root or an open overlay). Adding it calls `OnAttached(host)` on it and its descendants; removing it calls `OnDetached()`. Moving a widget within the same window does neither.
 
 - `Bind(...)` methods subscribe through `Observe(...)`, so a detached widget is no longer referenced by its `Bindable<T>`. Re-attaching re-subscribes and syncs the latest value.
-- `Image` disposes its decoded image on detach. Call `KeepOnDetach()` to move an image out and back in later.
+- `Image` disposes its decoded image on detach. Call `KeepOnDetach()` if you plan to remove an image and add it back later.
 - `Label` caches its text as Skia text blobs while attached and frees them on detach.
 - A closed overlay (dialog, dropdown menu) stays attached so it reopens with its state. `Overlay.Detach()` releases it; `Dropdown` and `Tooltip` do that automatically when removed.
 
@@ -121,7 +121,7 @@ public class MyWidget : Widget
 }
 ```
 
-The UI tree is plain C# — no designer, no markup:
+The UI tree is plain C#, with no designer and no markup:
 
 ```csharp
 public class CounterExample : Widget
@@ -146,7 +146,7 @@ public class CounterExample : Widget
 }
 ```
 
-Give custom properties `set => SetLayoutProperty(ref field, value);` (changes size or position) or `SetRenderProperty(...)` (changes looks only). Both skip unchanged values and schedule a frame; an idle window renders zero frames.
+Custom properties use `set => SetLayoutProperty(ref field, value);` when they affect size or position, or `SetRenderProperty(...)` when they only affect appearance. Both skip unchanged values and schedule a frame; an idle window renders zero frames.
 
 ---
 
@@ -210,7 +210,7 @@ host.UnhandledKeyUp     += e => EndHeldMode(e);         // releases no widget ha
 | `ListView<T>` | `VirtualList<T>` with selection, keyboard navigation, and drag reordering |
 | `TreeView<T>` | Virtualized hierarchy with expand/collapse, multi-select, and drag-and-drop into folders |
 | `ReorderList` | Variable-height inspector stack with drag grip (and `Alt+Up/Down`), visibility eye, fold chevron, and remove button |
-| `FoldList` | Multi-open collapsible rows with Expand/Collapse all, row cap (`Show all`), hover tracking, and code highlight |
+| `FoldList` | Multi-open collapsible rows with Expand/Collapse all, row cap (`Show all`), hover tracking, and code highlighting |
 | `Section` / `SubSection` | Collapsible titled inspector sections with header accent strip |
 | `PropertyRow` / `PropertyStack` | Aligned label + field inspector rows |
 | `IconTabRail` | Vertical icon tab strip with optional notification dots |
@@ -247,7 +247,7 @@ host.UnhandledKeyUp     += e => EndHeldMode(e);         // releases no widget ha
 |-------|-------------|
 | `Column` / `Row` | Vertical or horizontal line of children with `Spacing` / `SpacingSource`; `Grow > 0` shares leftover space |
 | `Spacer` | Flexible empty space that pushes siblings apart |
-| `Stack` | Overlapping layers — last child on top, each respecting its own `HAlign`/`VAlign` |
+| `Stack` | Overlapping layers; the last child is on top and each child respects its own `HAlign`/`VAlign` |
 | `PaddingBox` | Convenience wrapper for adding padding/background around a child (every widget also has `Padding`) |
 | `Wrap` | Flows children left to right, wrapping to a new line on overflow |
 | `Grid` | Columns and rows sized `Auto`, `Fixed(px)`, or `Star(factor)`, with `colSpan`/`rowSpan` |
@@ -269,7 +269,7 @@ new Slider().WithMin(0f).WithMax(1f).Bind(volume);
 new TextInput { Width = 72f }.AsFloat().BindFloat(volume, "F2");
 ```
 
-Changing either widget updates the other. Same-value writes are no-ops — no cycles. Widgets also expose standard events (`ValueChanged`, `CheckedChanged`, `SelectionChanged`, `Submitted`, `Pressed`, `Closed`) that work alongside bindings.
+Changing either widget updates the other. Same-value writes are no-ops, so updates never loop. Widgets also expose standard events (`ValueChanged`, `CheckedChanged`, `SelectionChanged`, `Submitted`, `Pressed`, `Closed`) that work alongside bindings.
 
 ---
 
@@ -279,7 +279,7 @@ Every `UiHost` owns a `ThemeRegistry` (`host.Themes`) with five built-in themes 
 
 | Name | Palette |
 |------|---------|
-| `BuiltInThemes.Default` | Clean blue — framework default |
+| `BuiltInThemes.Default` | Clean blue, the framework default |
 | `BuiltInThemes.Contrast` | High-contrast black/white |
 | `BuiltInThemes.Forest` | Warm cream surfaces, deep green accent |
 | `BuiltInThemes.Desert` | Sandy warmth, terracotta primary |
@@ -334,7 +334,7 @@ src/                      ← apps and examples using ApexUI
   Gallery/                ← desktop demo app showcasing every widget
     Examples/             ← 9 grouped tabs (Counter, Controls, Inputs, Layout, Data, Graphics, Overlays, System, Settings)
   Gallery.Web/            ← WebAssembly demo app sharing the same Gallery examples
-tests/ApexUI.Tests/       ← xUnit tests (512+ tests, headless — no window needed)
+tests/ApexUI.Tests/       ← xUnit tests (512+ headless tests, no window needed)
 ```
 
 ---
@@ -363,8 +363,8 @@ The desktop Gallery includes self-contained publish profiles in `src/Gallery/Gal
 
 ## Tech stack
 
-- [SkiaSharp](https://github.com/mono/SkiaSharp) — 2D GPU rendering (OpenGL & WebGL2)
-- [Silk.NET](https://github.com/dotnet/Silk.NET) — cross-platform desktop windowing & input (GLFW)
+- [SkiaSharp](https://github.com/mono/SkiaSharp): 2D GPU rendering (OpenGL & WebGL2)
+- [Silk.NET](https://github.com/dotnet/Silk.NET): cross-platform desktop windowing & input (GLFW)
 - .NET 10 / C# 14 (Desktop & WebAssembly)
 
 ## License
