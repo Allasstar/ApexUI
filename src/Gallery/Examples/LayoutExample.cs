@@ -1,6 +1,7 @@
 namespace ApexUI.Gallery.Examples;
 
-/// Demonstrates Spacer, Grid (inventory view), Wrap and Stack layout widgets.
+/// Demonstrates workspace panels (SplitPanel, IconTabRail, Section, SubSection, PropertyRow, PropertyStack)
+/// and layout primitives (Spacer, Grow, Wrap, Stack, Canvas + RectSlot, Grid with AspectRatio).
 public class LayoutExample : Widget
 {
     public LayoutExample()
@@ -8,13 +9,19 @@ public class LayoutExample : Widget
         AddChild(new PaddingBox(
             new Column(
 
+                // ── Workspace Panels (SplitPanel + Inspector) ─────────────────
+                new Label { Text = "Workspace Panels — SplitPanel, IconTabRail & Sections", Bold = true, Role = TextRole.Heading },
+                BuildWorkspaceDemo(),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
                 // ── Spacer and Grow ───────────────────────────────────────────
-                new Label { Text = "Spacer and Grow", Bold = true, Role = TextRole.Heading },
+                new Label { Text = "Spacer & Grow", Bold = true, Role = TextRole.Heading },
 
                 MakeCard(new Column(
                     new Label { Text = "Pushes siblings to opposite edges:" },
                     new Row(
-                        new Label { Text = "Left" },
+                        new Label { Text = "Left", VAlign = VAlign.Center },
                         new Spacer(),
                         new Button("Right").WithVariant(ButtonVariant.Secondary)
                     ) { Spacing = 8f },
@@ -26,7 +33,7 @@ public class LayoutExample : Widget
                         new Spacer(),
                         new Button("End").WithVariant(ButtonVariant.Ghost)
                     ) { Spacing = 8f },
-                    new Label { Text = "Any child can grow; Grow = 1 and Grow = 2 share the leftover width 1:2:" },
+                    new Label { Text = "Any child can grow; Grow = 1 and Grow = 2 share leftover width 1:2:" },
                     new Row(
                         new Button("Fixed").WithVariant(ButtonVariant.Secondary),
                         new Button("Grow 1") { Grow = 1f },
@@ -42,23 +49,16 @@ public class LayoutExample : Widget
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── Grid — Inventory ──────────────────────────────────────────
-                new Label { Text = "Grid — Inventory", Bold = true, Role = TextRole.Heading },
-
-                MakeCard(BuildInventoryGrid()),
-
-                new Separator { Margin = new Thickness(0, 4f) },
-
                 // ── Wrap ──────────────────────────────────────────────────────
                 new Label { Text = "Wrap", Bold = true, Role = TextRole.Heading },
 
                 MakeCard(new Column(
                     new Label { Text = "Children reflow to the next line when they overflow the container width:" },
                     new Wrap(
-                        MakeTag("C#"), MakeTag(".NET 9"), MakeTag("SkiaSharp"),
-                        MakeTag("Silk.NET"), MakeTag("OpenGL"), MakeTag("GPU Rendering"),
-                        MakeTag("UI Framework"), MakeTag("Layout"), MakeTag("2D Graphics"),
-                        MakeTag("Vector"), MakeTag("Cross-Platform"), MakeTag("Zero-GC")
+                        MakeTag("C#"), MakeTag(".NET"), MakeTag("SkiaSharp"),
+                        MakeTag("Silk.NET"), MakeTag("OpenGL"), MakeTag("WebGL2"),
+                        MakeTag("GPU Rendering"), MakeTag("UI Framework"), MakeTag("Layout"),
+                        MakeTag("2D Graphics"), MakeTag("Vector"), MakeTag("Cross-Platform")
                     ).WithSpacing(6f, 6f)
                 ).WithSpacing(8f)),
 
@@ -84,27 +84,105 @@ public class LayoutExample : Widget
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── Grid — Square Tiles (1:1 aspect ratio) ───────────────────
-                new Label { Text = "Grid — Aspect Ratio (1:1 Square Tiles)", Bold = true, Role = TextRole.Heading },
+                // ── Grid — Inventory ──────────────────────────────────────────
+                new Label { Text = "Grid — Star Columns", Bold = true, Role = TextRole.Heading },
 
-                MakeCard(new Column(
-                    new Label { Text = "WithColumns(4): four equal Star columns. AspectRatio=1 makes every cell square — height tracks width as the window scales." },
-                    new Scroll(BuildSquareTileGrid()) { Height = 300f }
-                ).WithSpacing(8f)),
+                MakeCard(BuildInventoryGrid()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── Grid — 16:9 Cards ─────────────────────────────────────────
-                new Label { Text = "Grid — Aspect Ratio (16:9 Cards)", Bold = true, Role = TextRole.Heading },
+                // ── Grid — Aspect Ratio ───────────────────────────────────────
+                new Label { Text = "Grid — Aspect Ratio (1:1 & 16:9)", Bold = true, Role = TextRole.Heading },
 
                 MakeCard(new Column(
-                    new Label { Text = "WithColumns(2): two equal Star columns. AspectRatio=16/9 keeps cards widescreen at any window width." },
-                    new Scroll(BuildWidescreenCardGrid()) { Height = 400f }
+                    new Label { Text = "WithColumns(4) + AspectRatio = 1 (square tiles):" },
+                    new Scroll(BuildSquareTileGrid()) { Height = 260f },
+                    new Separator { Margin = new Thickness(0, 4f) },
+                    new Label { Text = "WithColumns(2) + AspectRatio = 16/9 (widescreen cards):" },
+                    new Scroll(BuildWidescreenCardGrid()) { Height = 300f }
                 ).WithSpacing(8f))
 
             ).WithSpacing(16f),
             new Thickness(24f)
         ));
+    }
+
+    // ── Workspace SplitPanel + Inspector ──────────────────────────────────────
+
+    private static Widget BuildWorkspaceDemo()
+    {
+        var info = new Label { Text = "Drag a divider to resize; double-click it to collapse or restore a pane.", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+
+        var left   = Pane("Left pane: 180 wide, fixed (120–360).");
+        var center = Pane("Center pane: takes leftover space (min 140).");
+
+        var rail = new IconTabRail()
+            .AddTab(new Icon("M4 4h16v16H4z", IconStyle.Stroke), "Transform")
+            .AddTab(new Icon("M12 3l9 18H3z", IconStyle.Stroke), "Appearance", hasDot: true)
+            .AddTab(new Icon("M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z", IconStyle.Stroke), "Advanced");
+
+        var transformBody = new Column(
+            new PropertyRow("Position", new PropertyStack(
+                new NumberField("X", 120f).WithUnits("px"),
+                new NumberField("Y", 80f).WithUnits("px"))),
+            new PropertyRow("Rotation", new NumberField("", 0f).WithUnits("°")),
+            new SubSection("Limits", new Column(
+                new PropertyRow("Lock aspect", new Checkbox()),
+                new PropertyRow("Scale", new PropertyStack(
+                    new NumberField("X", 1f).WithStep(0.1f),
+                    new NumberField("Y", 1f).WithStep(0.1f)))) { Spacing = 6f })
+        ) { Spacing = 6f, Padding = new Thickness(10f) };
+
+        var transformPage  = new Scroll(new Column(
+            new Section("Transform", transformBody),
+            new Section("Size", PropertyFields("Width", "Height"))));
+        var appearancePage = new Scroll(new Column(
+            new Section("Appearance", PropertyFields("Fill", "Stroke", "Opacity")))) { IsVisible = false };
+        var advancedPage   = new Scroll(new Column(
+            new Section("Advanced", PropertyFields("Blend", "Mask")))) { IsVisible = false };
+
+        Widget[] pages = [transformPage, appearancePage, advancedPage];
+        rail.SelectionChanged += i =>
+        {
+            for (int p = 0; p < pages.Length; p++) pages[p].IsVisible = p == i;
+        };
+
+        var inspector = new Row(rail, new Stack(transformPage, appearancePage, advancedPage) { Grow = 1f });
+
+        var right = new SplitPanel(center, inspector)
+            .WithFixedSide(SplitSide.Second)
+            .WithSplitRange(220, 420)
+            .WithSplitSize(280)
+            .WithMinOtherSize(140);
+
+        var split = new SplitPanel(left, right)
+            .WithSplitRange(120, 360)
+            .WithSplitSize(180)
+            .WithMinOtherSize(300);
+        split.Grow = 1f;
+        split.SplitSizeChanged += s => info.Text = $"Left pane: {s:0} wide";
+        split.CollapsedChanged += c => info.Text = c ? "Left pane collapsed" : "Left pane restored";
+
+        return new Column(
+            info,
+            new Row(split) { Height = 380f, BackgroundSource = t => t.Surface, CornerRadius = 8f }
+        ).WithSpacing(8f);
+    }
+
+    private static Widget Pane(string text) => new Label
+    {
+        Text     = text,
+        WordWrap = true,
+        Padding  = new Thickness(12f),
+        VAlign   = VAlign.Top,
+    };
+
+    private static Widget PropertyFields(params string[] names)
+    {
+        var column = new Column { Spacing = 6f, Padding = new Thickness(10f) };
+        foreach (var name in names)
+            column.Add(new PropertyRow(name, new TextInput()));
+        return column;
     }
 
     // ── Inventory grid ────────────────────────────────────────────────────────
@@ -121,10 +199,6 @@ public class LayoutExample : Widget
             (new SKColor(0xF4, 0x43, 0x36), "Dagger",  2),
             (new SKColor(0x00, 0x96, 0x88), "Gem",     7),
             (new SKColor(0x79, 0x55, 0x48), "Arrow",  24),
-            (new SKColor(0x45, 0x6A, 0xBC), "Ring",    1),
-            (new SKColor(0x00, 0x7A, 0xC1), "Key",     3),
-            (new SKColor(0x2E, 0x7D, 0x32), "Herb",    8),
-            (new SKColor(0xC6, 0x28, 0x28), "Bomb",    3),
         };
 
         const int Cols = 4;
@@ -144,7 +218,6 @@ public class LayoutExample : Widget
     private static Widget MakeItem(SKColor iconColor, string name, int qty)
         => new PaddingBox(
             new Column(
-                // Icon area: colored rectangle with qty badge in bottom-right corner
                 new PaddingBox(
                     new Label
                     {
@@ -152,11 +225,10 @@ public class LayoutExample : Widget
                         FontSize = 11f,
                         HAlign   = HAlign.Right,
                         VAlign   = VAlign.Bottom,
-                        Color    = new SKColor(255, 255, 255),
+                        Color    = SKColors.White,
                     },
                     new Thickness(4f, 28f, 4f, 4f)
                 ) { Background = iconColor, CornerRadius = 4f },
-                // Item name
                 new Label { Text = name, Role = TextRole.Small, HAlign = HAlign.Center }
             ).WithSpacing(4f),
             6f
@@ -195,7 +267,7 @@ public class LayoutExample : Widget
         };
         const int Cols = 4;
         var grid = new Grid().WithColumns(Cols).WithSpacing(6f, 6f);
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 16; i++)
         {
             grid.Add(new PaddingBox(
                 new Label
@@ -229,7 +301,7 @@ public class LayoutExample : Widget
         };
         const int Cols = 2;
         var grid = new Grid().WithColumns(Cols).WithSpacing(8f, 8f);
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 6; i++)
         {
             grid.Add(new PaddingBox(
                 new Column(
@@ -247,7 +319,7 @@ public class LayoutExample : Widget
         return grid;
     }
 
-    // ── Shared helpers ────────────────────────────────────────────────────────
+    // ── Anchored Canvas ───────────────────────────────────────────────────────
 
     private static Widget BuildAnchoredCanvas()
     {
@@ -269,25 +341,26 @@ public class LayoutExample : Widget
             .WithSize(140f, 44f)
             .WithInsets(12f);
 
-        var targetLabel = new Label { Text = "Target", Bold = true, Color = SKColors.White, HAlign = HAlign.Center, VAlign = VAlign.Center };
-        var target = new PaddingBox(targetLabel, new Thickness(12f, 8f))
+        var target = new PaddingBox(
+            new Label { Text = "Target", Bold = true, Color = SKColors.White, HAlign = HAlign.Center, VAlign = VAlign.Center },
+            new Thickness(12f, 8f))
         {
             BackgroundSource = t => t.Primary,
-            CornerRadius = 6f,
+            CornerRadius     = 6f,
         };
 
         var canvas = new Canvas
         {
-            Height = 190f,
+            Height           = 190f,
             BackgroundSource = t => t.Background,
-            CornerRadius = 6f,
+            CornerRadius     = 6f,
         };
 
         canvas.Add(
             new PaddingBox(new Label { Text = "Fill Width + Custom Height (top bar)", FontSize = 12f }, new Thickness(10f, 5f))
             {
                 BackgroundSource = t => t.SurfaceHover,
-                CornerRadius = 4f,
+                CornerRadius     = 4f,
             },
             new RectSlot().WithFillWidth(left: 8f, right: 8f).WithHeight(26f).WithPosition(0f, 8f));
 
@@ -318,32 +391,32 @@ public class LayoutExample : Widget
         var widthMode = new ToggleGroup<SizeMode>()
             .AddOption(SizeMode.Custom, "Custom")
             .AddOption(SizeMode.Fill,   "Fill")
-            .AddOption(SizeMode.Wrap,   "Wrap");
-        widthMode.SelectedValue = SizeMode.Custom;
-        widthMode.SelectionChanged += m => { slot = slot with { WidthMode = m }; Apply(); };
+            .AddOption(SizeMode.Wrap,   "Wrap")
+            .WithSelected(SizeMode.Custom)
+            .OnChange(m => { slot = slot with { WidthMode = m }; Apply(); });
 
         var heightMode = new ToggleGroup<SizeMode>()
             .AddOption(SizeMode.Custom, "Custom")
             .AddOption(SizeMode.Fill,   "Fill")
-            .AddOption(SizeMode.Wrap,   "Wrap");
-        heightMode.SelectedValue = SizeMode.Custom;
-        heightMode.SelectionChanged += m => { slot = slot with { HeightMode = m }; Apply(); };
+            .AddOption(SizeMode.Wrap,   "Wrap")
+            .WithSelected(SizeMode.Custom)
+            .OnChange(m => { slot = slot with { HeightMode = m }; Apply(); });
 
         return new Column(
             canvas,
             status,
             new Wrap(
-                new Row(new Label { Text = "Anchor", Role = TextRole.Small }, anchorDrop).WithSpacing(6f),
-                new Row(new Label { Text = "Pivot",  Role = TextRole.Small }, pivotDrop).WithSpacing(6f),
-                new Row(new Label { Text = "W Mode", Role = TextRole.Small }, widthMode).WithSpacing(6f),
-                new Row(new Label { Text = "H Mode", Role = TextRole.Small }, heightMode).WithSpacing(6f)
+                new Row(new Label { Text = "Anchor", Role = TextRole.Small, VAlign = VAlign.Center }, anchorDrop).WithSpacing(6f),
+                new Row(new Label { Text = "Pivot",  Role = TextRole.Small, VAlign = VAlign.Center }, pivotDrop).WithSpacing(6f),
+                new Row(new Label { Text = "W Mode", Role = TextRole.Small, VAlign = VAlign.Center }, widthMode).WithSpacing(6f),
+                new Row(new Label { Text = "H Mode", Role = TextRole.Small, VAlign = VAlign.Center }, heightMode).WithSpacing(6f)
             ).WithSpacing(12f, 8f),
             new Wrap(
-                new Row(new Label { Text = "X",     Role = TextRole.Small }, new Slider { Min = -100f, Max = 100f, Value = 0f,   Width = 90f }.OnChange(v => { slot = slot with { X = v }; Apply(); })).WithSpacing(6f),
-                new Row(new Label { Text = "Y",     Role = TextRole.Small }, new Slider { Min = -60f,  Max = 60f,  Value = 0f,   Width = 90f }.OnChange(v => { slot = slot with { Y = v }; Apply(); })).WithSpacing(6f),
-                new Row(new Label { Text = "W",     Role = TextRole.Small }, new Slider { Min = 40f,   Max = 260f, Value = 140f, Width = 90f }.OnChange(v => { slot = slot with { Width = v }; Apply(); })).WithSpacing(6f),
-                new Row(new Label { Text = "H",     Role = TextRole.Small }, new Slider { Min = 24f,   Max = 120f, Value = 44f,  Width = 90f }.OnChange(v => { slot = slot with { Height = v }; Apply(); })).WithSpacing(6f),
-                new Row(new Label { Text = "Inset", Role = TextRole.Small }, new Slider { Min = 0f,    Max = 40f,  Value = 12f,  Width = 90f }.OnChange(v => { slot = slot.WithInsets(v); Apply(); })).WithSpacing(6f)
+                new Row(new Label { Text = "X",     Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = -100f, Max = 100f, Value = 0f,   Width = 90f }.OnChange(v => { slot = slot with { X = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "Y",     Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = -60f,  Max = 60f,  Value = 0f,   Width = 90f }.OnChange(v => { slot = slot with { Y = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "W",     Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 40f,   Max = 260f, Value = 140f, Width = 90f }.OnChange(v => { slot = slot with { Width = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "H",     Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 24f,   Max = 120f, Value = 44f,  Width = 90f }.OnChange(v => { slot = slot with { Height = v }; Apply(); })).WithSpacing(6f),
+                new Row(new Label { Text = "Inset", Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 0f,    Max = 40f,  Value = 12f,  Width = 90f }.OnChange(v => { slot = slot.WithInsets(v); Apply(); })).WithSpacing(6f)
             ).WithSpacing(12f, 8f)
         ).WithSpacing(10f);
     }
@@ -352,7 +425,7 @@ public class LayoutExample : Widget
         => new PaddingBox(content, 16f)
         {
             BackgroundSource = t => t.Surface,
-            CornerRadius = 8f,
+            CornerRadius     = 8f,
         };
 
     private static Widget MakeTag(string text)
@@ -362,6 +435,6 @@ public class LayoutExample : Widget
         )
         {
             BackgroundSource = t => t.SurfaceHover,
-            CornerRadius = 12f,
+            CornerRadius     = 12f,
         };
 }

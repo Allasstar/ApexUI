@@ -1,177 +1,208 @@
+using System.Globalization;
+
 namespace ApexUI.Gallery.Examples;
 
-/// Demonstrates Toggle, Checkbox, RadioGroup<T>, and NumberInput with binding.
+/// Demonstrates text, numeric, slider, dropdown, swatch-grid and reset-hook input widgets with two-way Bindable<T> binding.
 public class InputsExample : Widget
 {
     public InputsExample()
     {
-        // ── Shared state ──────────────────────────────────────────────────────
-        var darkMode  = new Bindable<bool>(false);
-        var notify    = new Bindable<bool>(true);
-        var autoSave  = new Bindable<bool>(false);
-
-        var toggleStatus = new Label { Text = Status(darkMode.Value) };
-        darkMode.Changed += v => toggleStatus.Text = Status(v);
-
-        var checkA = new Bindable<bool>(true);
-        var checkB = new Bindable<bool>(false);
-        var checkC = new Bindable<bool>(true);
-
-        var theme     = new Bindable<string>("System");
-        var direction = new Bindable<string>("North");
-        var quantity  = new Bindable<int>(5);
-        var opacity   = new Bindable<float>(1.0f);
-        var low       = new Bindable<float>(0f);
-        var high      = new Bindable<float>(100f);
-
-        var themeStatus = new Label { Text = $"Selected: {theme.Value}" };
-        theme.Changed += v => themeStatus.Text = $"Selected: {v}";
-
-        var dirStatus = new Label { Text = $"Heading: {direction.Value}" };
-        direction.Changed += v => dirStatus.Text = $"Heading: {v}";
+        // ── Sliders & numeric state ───────────────────────────────────────────
+        var volume   = new Bindable<float>(0.5f);
+        var age      = new Bindable<int>(25);
+        var temp     = new Bindable<float>(20f);
+        var quantity = new Bindable<int>(5);
+        var opacity  = new Bindable<float>(0.85f);
+        var low      = new Bindable<float>(0f);
+        var high     = new Bindable<float>(100f);
 
         var qtyLabel = new Label { Text = $"= {quantity.Value}", VAlign = VAlign.Center };
         quantity.Changed += v => qtyLabel.Text = $"= {v}";
 
-        // ── Layout ────────────────────────────────────────────────────────────
+        // ── EditableLabel ─────────────────────────────────────────────────────
+        var editableStatus = new Label { Text = "Double-click the title to rename it", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var editable = new EditableLabel("Layer 01")
+            .OnCommit(v => editableStatus.Text = $"Committed: \"{v}\"");
+
+        // ── Dropdowns ─────────────────────────────────────────────────────────
+        var selectedFruit = new Bindable<string>("apple");
+        var fruitStatus   = new Label { Text = "Selected: apple", VAlign = VAlign.Center };
+        selectedFruit.Changed += v => fruitStatus.Text = $"Selected: {v}";
+
+        var fruitDropdown = new Dropdown<string>()
+            .WithPlaceholder("Pick a fruit…")
+            .AddItem("apple",  "Apple")
+            .AddItem("banana", "Banana")
+            .AddItem("cherry", "Cherry")
+            .AddItem("durian", "Durian")
+            .Bind(selectedFruit);
+
+        var selectedCity = new Bindable<string>("Tokyo");
+        var cityStatus   = new Label { Text = "City: Tokyo", VAlign = VAlign.Center };
+        selectedCity.Changed += v => cityStatus.Text = $"City: {v}";
+
+        var searchableDropdown = new Dropdown<string>()
+            .WithSearch("Filter cities…")
+            .AddItem("Amsterdam", "Amsterdam")
+            .AddItem("Berlin",    "Berlin")
+            .AddItem("Chicago",   "Chicago")
+            .AddItem("Dublin",    "Dublin")
+            .AddItem("Edinburgh", "Edinburgh")
+            .AddItem("Florence",  "Florence")
+            .AddItem("Kyoto",     "Kyoto")
+            .AddItem("Lisbon",    "Lisbon")
+            .AddItem("Montreal",  "Montreal")
+            .AddItem("Oslo",      "Oslo")
+            .AddItem("Prague",    "Prague")
+            .AddItem("Seoul",     "Seoul")
+            .AddItem("Tokyo",     "Tokyo")
+            .AddItem("Vienna",    "Vienna")
+            .AddItem("Zurich",    "Zurich")
+            .Bind(selectedCity);
+
+        var selectedColor = new Bindable<SKColor>(new SKColor(0x37, 0x8A, 0xDD));
+        var previewStatus = new Label { Text = "Swatch: #378ADD", VAlign = VAlign.Center };
+        selectedColor.Changed += c => previewStatus.Text = $"Swatch: #{c.Red:X2}{c.Green:X2}{c.Blue:X2}";
+
+        var previewDropdown = new Dropdown<SKColor>()
+            .WithPreview((ctx, color, rect) =>
+            {
+                ctx.FillRoundRect(rect, ctx.Theme.CornerRadiusSmall, color);
+                ctx.StrokeRoundRect(rect, ctx.Theme.CornerRadiusSmall, ctx.Theme.BorderSubtle);
+            })
+            .AddItem(new SKColor(0x37, 0x8A, 0xDD), "Ocean Blue")
+            .AddItem(new SKColor(0x1D, 0x9E, 0x75), "Emerald")
+            .AddItem(new SKColor(0xEF, 0x9F, 0x27), "Amber")
+            .AddItem(new SKColor(0xE2, 0x4B, 0x4A), "Crimson")
+            .AddItem(new SKColor(0x8B, 0x5C, 0xF6), "Violet")
+            .Bind(selectedColor);
+
+        // ── SwatchGrid ────────────────────────────────────────────────────────
+        var gridStatus = new Label { Text = "Picked: none", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var swatchGrid = new SwatchGrid<SKColor>()
+            .WithTileWidth(68f)
+            .WithThumbSize(34f)
+            .WithPreview((ctx, color, rect) =>
+            {
+                float r = MathF.Min(rect.Width, rect.Height) * 0.45f;
+                ctx.FillCircle(rect.CenterX, rect.CenterY, r, color);
+                ctx.StrokeCircle(rect.CenterX, rect.CenterY, r, ctx.Theme.BorderSubtle, 1f);
+            })
+            .AddItem(new SKColor(0x37, 0x8A, 0xDD), "Ocean")
+            .AddItem(new SKColor(0x1D, 0x9E, 0x75), "Emerald")
+            .AddItem(new SKColor(0xEF, 0x9F, 0x27), "Amber")
+            .AddItem(new SKColor(0xE2, 0x4B, 0x4A), "Crimson")
+            .AddItem(new SKColor(0x8B, 0x5C, 0xF6), "Violet")
+            .AddItem(new SKColor(0xEC, 0x48, 0x99), "Rose")
+            .OnActivate(c => gridStatus.Text = $"Picked: #{c.Red:X2}{c.Green:X2}{c.Blue:X2}");
+
         AddChild(new PaddingBox(
             new Column(
 
-                // ── Toggle ─────────────────────────────────────────────────────
-                new Label { Text = "Toggle", Bold = true, Role = TextRole.Heading },
-
+                // ── TextInput, TextArea & EditableLabel ───────────────────────
+                new Label { Text = "Text Input & Validation", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Bound to Bindable<bool> — status updates live:" },
-                    new Toggle().WithLabel("Dark mode").Bind(darkMode),
-                    toggleStatus,
+                    MakeFieldRow("Username", new TextInput { Width = 260f }.WithValue("JohnDoe")),
+                    MakeFieldRow("Password", new TextInput { Width = 260f }.AsPassword().WithPlaceholder("Enter password").WithValue("hunter2")),
+                    MakeFieldRow("Integer (-99..99)", new TextInput { Width = 260f }
+                        .AsInteger()
+                        .WithPlaceholder("-99 to 99")
+                        .WithValidation(s => string.IsNullOrEmpty(s) || InRange(s, -99, 99))),
+                    MakeFieldRow("Float", new TextInput { Width = 260f }
+                        .AsFloat()
+                        .WithPlaceholder("e.g. 3.14")
+                        .WithValidation(s => string.IsNullOrEmpty(s) || float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _))),
+                    MakeFieldRow("Hex (max 8)", new TextInput { Width = 260f }
+                        .WithAllowedChars("0123456789abcdefABCDEF")
+                        .WithValidation(s => s.Length <= 8)
+                        .WithPlaceholder("e.g. 1A2B3C")),
+                    MakeFieldRow("Email", new TextInput { Width = 260f }
+                        .WithBlockedChars(" \t")
+                        .WithValidation(s => string.IsNullOrEmpty(s) || s.Contains('@'))
+                        .WithPlaceholder("user@example.com")),
+                    MakeFieldRow("Notes (TextArea)", new TextArea("Several lines; Enter breaks a line") { Width = 260f }
+                        .WithLines(3, 6)
+                        .WithValue("First line\nSecond line")),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Independent toggles:" },
-                    new Toggle(isChecked: true).WithLabel("Notifications"),
-                    new Toggle(isChecked: false).WithLabel("Auto-save"),
-                    new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Disabled states:" },
-                    new Row(
-                        new Toggle(isChecked: true,  label: "On (disabled)")  { IsEnabled = false },
-                        new Toggle(isChecked: false, label: "Off (disabled)") { IsEnabled = false }
-                    ).WithSpacing(24f)
-                ).WithSpacing(8f)),
+                    new Row(new Label { Text = "EditableLabel:", Width = 130f, VAlign = VAlign.Center }, editable, editableStatus).WithSpacing(12f)
+                ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── Checkbox ───────────────────────────────────────────────────
-                new Label { Text = "Checkbox", Bold = true, Role = TextRole.Heading },
-
+                // ── Sliders ───────────────────────────────────────────────────
+                new Label { Text = "Sliders — Two-way Binding", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Bound to Bindable<bool>:" },
-                    new Checkbox().WithLabel("WiFi").Bind(checkA),
-                    new Checkbox().WithLabel("Bluetooth").Bind(checkB),
-                    new Checkbox().WithLabel("Location").Bind(checkC),
-                    new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Disabled states:" },
-                    new Row(
-                        new Checkbox(isChecked: true,  label: "Checked (disabled)")   { IsEnabled = false },
-                        new Checkbox(isChecked: false, label: "Unchecked (disabled)") { IsEnabled = false }
-                    ).WithSpacing(24f)
-                ).WithSpacing(8f)),
+                    MakeSliderRow("Volume (0 – 1.0, continuous)",
+                        new Slider().WithMin(0f).WithMax(1f).Bind(volume),
+                        new TextInput { Width = 72f }.AsFloat()
+                            .WithValidation(s => string.IsNullOrEmpty(s) || InRange(s, 0f, 1f))
+                            .BindFloat(volume, "F2")),
+                    MakeSliderRow("Age (0 – 120, integer steps)",
+                        new Slider().WithMin(0f).WithMax(120f).WithStep(1f).BindInt(age),
+                        new TextInput { Width = 72f }.AsInteger()
+                            .WithValidation(s => string.IsNullOrEmpty(s) || InRange(s, 0, 120))
+                            .BindInt(age)),
+                    MakeSliderRow("Temperature (–20 – 50 °C, step 0.5)",
+                        new Slider().WithMin(-20f).WithMax(50f).WithStep(0.5f).Bind(temp),
+                        new TextInput { Width = 72f }.AsFloat()
+                            .WithValidation(s => string.IsNullOrEmpty(s) || InRange(s, -20f, 50f))
+                            .BindFloat(temp, "F1"))
+                ).WithSpacing(12f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── RadioGroup — Vertical ──────────────────────────────────────
-                new Label { Text = "RadioGroup — Vertical", Bold = true, Role = TextRole.Heading },
-
+                // ── NumberInput & NumberField ─────────────────────────────────
+                new Label { Text = "NumberInput & NumberField", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Mutually-exclusive options sharing a Bindable<string>:" },
-                    new RadioGroup<string>()
-                        .AddOption("Light",  "Light")
-                        .AddOption("Dark",   "Dark")
-                        .AddOption("System", "System (default)")
-                        .Bind(theme),
-                    themeStatus
-                ).WithSpacing(8f)),
-
-                new Separator { Margin = new Thickness(0, 4f) },
-
-                // ── RadioGroup — Horizontal ────────────────────────────────────
-                new Label { Text = "RadioGroup — Horizontal", Bold = true, Role = TextRole.Heading },
-
-                MakeCard(new Column(
-                    new Label { Text = "Same widget, Orientation.Horizontal:" },
-                    new RadioGroup<string>(Orientation.Horizontal, spacing: 20f)
-                        .AddOption("North", "North")
-                        .AddOption("East",  "East")
-                        .AddOption("South", "South")
-                        .AddOption("West",  "West")
-                        .Bind(direction),
-                    dirStatus
-                ).WithSpacing(8f)),
-
-                new Separator { Margin = new Thickness(0, 4f) },
-
-                // ── NumberInput ────────────────────────────────────────────────
-                new Label { Text = "NumberInput", Bold = true, Role = TextRole.Heading },
-
-                MakeCard(new Column(
-
-                    new Label { Text = "Integer — Step 1, range 0..20, bound to Bindable<int>:" },
+                    new Label { Text = "NumberInput — integer (0..20), synced float (0..1) and unconstrained pair:", Bold = true },
+                    new Row(new NumberInput { Width = 150f }.WithMin(0).WithMax(20).BindInt(quantity), qtyLabel).WithSpacing(12f),
                     new Row(
-                        new NumberInput().WithMin(0).WithMax(20).BindInt(quantity),
-                        qtyLabel
-                    ).WithSpacing(12f),
-
-                    new Label { Text = "Float — Step 0.05, range 0..1, F2 display, synced with Slider:" },
-                    new Row(
-                        new NumberInput(1.0f).WithMin(0f).WithMax(1f).WithStep(0.05f).WithFormat("F2").Bind(opacity),
+                        new NumberInput(0.85f) { Width = 150f }.WithMin(0f).WithMax(1f).WithStep(0.05f).WithFormat("F2").Bind(opacity),
                         new Slider().WithMin(0f).WithMax(1f).WithStep(0.05f).Bind(opacity)
                     ).WithSpacing(12f),
-
-                    new Label { Text = "Unconstrained pair — step 5:" },
                     new Row(
                         new Label { Text = "Low:",  Width = 36f, VAlign = VAlign.Center },
-                        new NumberInput(0f).WithStep(5f).Bind(low),
+                        new NumberInput(0f) { Width = 140f }.WithStep(5f).Bind(low),
                         new Label { Text = "High:", Width = 40f, VAlign = VAlign.Center },
-                        new NumberInput(100f).WithStep(5f).Bind(high)
-                    ).WithSpacing(8f)
-
-                ).WithSpacing(12f)),
-
-                new Separator { Margin = new Thickness(0, 4f) },
-
-                // ── NumberField ────────────────────────────────────────────────
-                new Label { Text = "NumberField", Bold = true, Role = TextRole.Heading },
-
-                MakeCard(new Column(
-                    new Label { Text = "Drag a caption sideways to scrub (Shift: faster), or type and press Enter:", WordWrap = true },
-                    new Row(
+                        new NumberInput(100f) { Width = 140f }.WithStep(5f).Bind(high)
+                    ).WithSpacing(8f),
+                    new Separator { Margin = new Thickness(0, 4f) },
+                    new Label { Text = "NumberField — drag caption to scrub (Shift ×10), type values, cycle units, or show Mixed:", Bold = true, WordWrap = true },
+                    new Wrap(
                         new NumberField("X", 120f) { Width = 120f },
                         new NumberField("Y", 80f) { Width = 120f },
-                        new NumberField("°", 0f) { Width = 120f }.WithRange(-180f, 180f)
-                    ).WithSpacing(8f),
-                    new Label { Text = "With units: type 50% or 120px, or click the unit to switch (the value converts against a 400 px parent):", WordWrap = true },
-                    new Row(
+                        new NumberField("°", 0f) { Width = 120f }.WithRange(-180f, 180f),
                         new NumberField("W", 200f) { Width = 140f }
                             .WithUnits("px", "%")
-                            .WithUnitConversion((v, from, to) => to == "%" ? v / 4f : v * 4f),
+                            .WithUnitConversion((v, _, to) => to == "%" ? v / 4f : v * 4f),
                         new NumberField("H", 0f) { Width = 140f, IsMixed = true }.WithUnits("px")
-                    ).WithSpacing(8f),
-                    new Label { Text = "H shows Mixed: it stands for several different values until you edit it.", ColorSource = t => t.OnSurfaceMuted },
+                    ).WithSpacing(8f, 8f),
                     new Row(
-                        new NumberField("Opacity", 1f) { Width = 180f }.WithRange(0f, 1f).WithStep(0.01f).Bind(opacity),
+                        new NumberField("Opacity", 0.85f) { Width = 180f }.WithRange(0f, 1f).WithStep(0.01f).Bind(opacity),
                         new Label { Text = "shares its value with the NumberInput and Slider above", VAlign = VAlign.Center, ColorSource = t => t.OnSurfaceMuted }
                     ).WithSpacing(8f)
-                ).WithSpacing(12f)),
+                ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── Combined form ──────────────────────────────────────────────
-                new Label { Text = "Combined — RadioGroup + NumberInput", Bold = true, Role = TextRole.Heading },
-
-                MakeCard(BuildCombinedForm()),
+                // ── Dropdown & SwatchGrid ─────────────────────────────────────
+                new Label { Text = "Dropdown & SwatchGrid", Bold = true, Role = TextRole.Heading },
+                MakeCard(new Column(
+                    new Row(fruitDropdown, fruitStatus).WithSpacing(16f),
+                    new Row(searchableDropdown, cityStatus).WithSpacing(16f),
+                    new Row(previewDropdown, previewStatus).WithSpacing(16f),
+                    new Separator { Margin = new Thickness(0, 4f) },
+                    BuildLiveDropdown(),
+                    new Separator { Margin = new Thickness(0, 4f) },
+                    new Label { Text = "SwatchGrid — responsive visual tile picker:", Bold = true },
+                    swatchGrid,
+                    gridStatus
+                ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
-                // ── Reset to default ───────────────────────────────────────────
-                new Label { Text = "Reset to default", Bold = true, Role = TextRole.Heading },
-
+                // ── Reset to Default ──────────────────────────────────────────
+                new Label { Text = "Reset to Default (ResetHook)", Bold = true, Role = TextRole.Heading },
                 MakeCard(BuildResetSample())
 
             ).WithSpacing(16f),
@@ -179,9 +210,42 @@ public class InputsExample : Widget
         ));
     }
 
+    private static Widget BuildLiveDropdown()
+    {
+        var fruits   = new ObservableList<string>(["Apple", "Banana", "Cherry", "Mango", "Peach"]);
+        var selected = new Bindable<string>("Apple");
+        var countLbl = new Label { Text = $"{fruits.Count} items", VAlign = VAlign.Center, ColorSource = t => t.OnSurfaceMuted };
+        var selLbl   = new Label { Text = $"Selected: {selected.Value}", VAlign = VAlign.Center };
+        selected.Changed += v => selLbl.Text = $"Selected: {v ?? "—"}";
+
+        int nextId = 1;
+        var dropdown = new Dropdown<string>()
+            .WithItems(fruits)
+            .WithPlaceholder("Pick a fruit…")
+            .Bind(selected);
+
+        return new Column(
+            new Label { Text = "Live Dropdown bound to ObservableList<string>:", Bold = true },
+            new Row(dropdown, selLbl, new Spacer(), countLbl).WithSpacing(12f),
+            new Row(
+                new Button("+ Add item").OnPress(() =>
+                {
+                    fruits.Add($"Fruit #{nextId++}");
+                    countLbl.Text = $"{fruits.Count} items";
+                }),
+                new Button("- Remove last").WithVariant(ButtonVariant.Secondary).OnPress(() =>
+                {
+                    if (fruits.Count == 0) return;
+                    fruits.RemoveAt(fruits.Count - 1);
+                    countLbl.Text = $"{fruits.Count} item{(fruits.Count == 1 ? "" : "s")}";
+                })
+            ).WithSpacing(8f)
+        ).WithSpacing(8f);
+    }
+
     private static Widget BuildResetSample()
     {
-        var scale  = new NumberField("Scale", 1f) { Width = 140f }.WithRange(0.1f, 4f).WithStep(0.1f);
+        var scale = new NumberField("Scale", 1f) { Width = 140f }.WithRange(0.1f, 4f).WithStep(0.1f);
         scale.WithReset(() => MathF.Abs(scale.Value - 1f) < 1e-4f, () => scale.Value = 1f);
         var scaleLabel = new Label { Text = "Scale", Width = 80f, VAlign = VAlign.Center }.For(scale);
 
@@ -206,7 +270,7 @@ public class InputsExample : Widget
             enabled,
             new Row(accentLabel, accent).WithSpacing(8f),
             new Row(modeLabel, mode).WithSpacing(8f)
-        ).WithSpacing(8f));
+        ) { Spacing = 8f, Padding = new Thickness(16f, 12f, 12f, 8f) });
         ResetHook.Attach(
             section.Header,
             isDefault: () => MathF.Abs(scale.Value - 1f) < 1e-4f && enabled.IsChecked
@@ -226,52 +290,23 @@ public class InputsExample : Widget
         ).WithSpacing(8f);
     }
 
-    // ── Combined game-settings form ───────────────────────────────────────────
+    private static Widget MakeFieldRow(string label, Widget input)
+        => new Row(new Label { Text = label, Width = 130f, VAlign = VAlign.Center }, input).WithSpacing(12f);
 
-    private static Widget BuildCombinedForm()
-    {
-        var difficulty = new Bindable<string>("Normal");
-        var lives      = new Bindable<int>(3);
-        var timeLimit  = new Bindable<float>(60f);
-
-        var summary = new Label { Text = Summary(difficulty.Value, lives.Value, timeLimit.Value) };
-        void Refresh() => summary.Text = Summary(difficulty.Value, lives.Value, timeLimit.Value);
-
-        difficulty.Changed += _ => Refresh();
-        lives.Changed      += _ => Refresh();
-        timeLimit.Changed  += _ => Refresh();
-
-        return new Column(
-            new Label { Text = "Game Settings", Bold = true },
-            new Grid()
-                .DefineColumns(GridLength.Auto, GridLength.Star())
-                .WithSpacing(12f, 10f)
-                .Add(new Label { Text = "Difficulty", VAlign = VAlign.Center }, 0, 0)
-                .Add(new RadioGroup<string>(Orientation.Horizontal, spacing: 16f)
-                        .AddOption("Easy",   "Easy")
-                        .AddOption("Normal", "Normal")
-                        .AddOption("Hard",   "Hard")
-                        .Bind(difficulty), 1, 0)
-                .Add(new Label { Text = "Lives", VAlign = VAlign.Center }, 0, 1)
-                .Add(new NumberInput().WithMin(1).WithMax(9).BindInt(lives), 1, 1)
-                .Add(new Label { Text = "Time (s)", VAlign = VAlign.Center }, 0, 2)
-                .Add(new NumberInput(60f).WithMin(10f).WithMax(300f).WithStep(10f).WithFormat("0").Bind(timeLimit), 1, 2),
-            new Separator(),
-            summary
-        ).WithSpacing(10f);
-    }
-
-    private static string Summary(string diff, int lives, float time)
-        => $"{diff} mode · {lives} lives · {time:0} s";
-
-    private static string Status(bool v) => v ? "Dark mode: ON" : "Dark mode: OFF";
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    private static Widget MakeSliderRow(string label, Slider slider, TextInput input)
+        => new Column(new Label { Text = label }, new Row(input, slider).WithSpacing(8f)).WithSpacing(4f);
 
     private static Widget MakeCard(Widget content)
         => new PaddingBox(content, 16f)
         {
             BackgroundSource = t => t.Surface,
-            CornerRadius = 8f,
+            CornerRadius     = 8f,
         };
+
+    private static bool InRange(string s, float min, float max)
+        => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+           && v >= min && v <= max;
+
+    private static bool InRange(string s, int min, int max)
+        => int.TryParse(s, out var v) && v >= min && v <= max;
 }

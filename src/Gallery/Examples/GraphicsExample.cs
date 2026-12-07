@@ -1,0 +1,422 @@
+namespace ApexUI.Gallery.Examples;
+
+/// Demonstrates graphics & creative-tool widgets: Viewport (pan/zoom + hairline grid + hosted widgets),
+/// ColorSwatch, ColorPicker (with eyedropper and swatch rows), GradientBar, DirectionPicker,
+/// and Image (raster, SVG, pixel art, 9-slice, and system file drop).
+public class GraphicsExample : Widget
+{
+    private static readonly Rect ViewportContentArea = new(0f, 0f, 260f, 300f);
+
+    public GraphicsExample()
+    {
+        // ── File drop target ──────────────────────────────────────────────────
+        var dropped    = Image.FromBitmap(CreatePixelBitmap()).WithSize(160, 120);
+        var dropStatus = new Label
+        {
+            Text        = "Drop image files anywhere on this tab",
+            Role        = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+        };
+        FilesDropped += e =>
+        {
+            dropStatus.Text = $"{e.Paths.Count} file(s): {string.Join(", ", e.Paths.Select(Path.GetFileName))}";
+            foreach (var path in e.Paths)
+            {
+                using var bitmap = SKBitmap.Decode(path);
+                if (bitmap is null) continue;
+                dropped.SetBitmap(bitmap);
+                break;
+            }
+            e.Handled = true;
+        };
+
+        AddChild(new PaddingBox(
+            new Column(
+
+                // ── Viewport ──────────────────────────────────────────────────
+                new Label { Text = "Viewport — Pan & Zoom Canvas", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildViewportSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── ColorSwatch & ColorPicker ─────────────────────────────────
+                new Label { Text = "ColorSwatch & ColorPicker", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildColorSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── GradientBar ───────────────────────────────────────────────
+                new Label { Text = "GradientBar", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildGradientSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── DirectionPicker ───────────────────────────────────────────
+                new Label { Text = "DirectionPicker", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildDirectionSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── Images, 9-Slice & File Drop ───────────────────────────────
+                new Label { Text = "Images, 9-Slice & File Drop", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildImageSection(dropped, dropStatus))
+
+            ).WithSpacing(16f),
+            new Thickness(24f)
+        ));
+    }
+
+    // ── Viewport ──────────────────────────────────────────────────────────────
+
+    private static Widget BuildViewportSection()
+    {
+        var zoomLabel = new Label { Text = "Zoom 100%", VAlign = VAlign.Center };
+        var clicks    = new Label { Text = "Button clicks: 0", VAlign = VAlign.Center, ColorSource = t => t.OnSurfaceMuted };
+        int count     = 0;
+
+        var button = new Button("Click me, zoomed");
+        button.Pressed += () => clicks.Text = $"Button clicks: {++count}";
+
+        var content = new Canvas()
+            .Add(MakeTile("A", new SKColor(0x33, 0x6B, 0xE6)), 0, 0, 120, 120)
+            .Add(MakeTile("B", new SKColor(0x4C, 0xAF, 0x50)), 140, 0, 120, 120)
+            .Add(MakeTile("C", new SKColor(0xF4, 0x43, 0x36)), 0, 140, 120, 120)
+            .Add(button, 140, 180)
+            .Add(new Label { Text = "Wheel zooms around pointer; drag pans.", Role = TextRole.Small }, 0, 280);
+
+        var view = new GridView(content)
+        {
+            Height           = 340f,
+            BackgroundSource = t => t.Background,
+            CornerRadius     = 8f,
+            PanButtons       = PointerButtons.Left | PointerButtons.Middle | PointerButtons.Right,
+        }.WithZoomRange(0.25f, 8f);
+        view.ViewChanged += () => zoomLabel.Text = $"Zoom {view.Zoom * 100f:0}%";
+        view.Fit(ViewportContentArea, 16f);
+
+        return new Column(
+            new Label
+            {
+                Text     = "Hairline grid drawn in content space stays 1 device pixel wide at any zoom. Hosted widgets redraw via transform without re-layout and still receive clicks.",
+                WordWrap = true,
+            },
+            new Row(
+                new Button("Zoom out", () => view.ZoomAtCenter(1f / 1.25f)).WithVariant(ButtonVariant.Secondary),
+                new Button("Zoom in",  () => view.ZoomAtCenter(1.25f)).WithVariant(ButtonVariant.Secondary),
+                new Button("Fit",      () => view.Fit(ViewportContentArea, 16f)),
+                zoomLabel,
+                clicks
+            ).WithSpacing(10f),
+            view
+        ).WithSpacing(10f);
+    }
+
+    private static Widget MakeTile(string text, SKColor color)
+        => new Label
+        {
+            Text         = text,
+            FontSize     = 40f,
+            Bold         = true,
+            Color        = SKColors.White,
+            Background   = color,
+            CornerRadius = 8f,
+            Padding      = new Thickness(44f, 32f),
+        };
+
+    private sealed class GridView(Widget content) : Viewport(content)
+    {
+        private const float Step   = 20f;
+        private const float Extent = 1000f;
+
+        private SKPath? _frame;
+
+        protected override void DrawContent(DrawContext ctx)
+        {
+            var color = ctx.Theme.BorderSubtle;
+            for (float v = -Extent; v <= Extent; v += Step)
+            {
+                ctx.DrawLine(v, -Extent, v, Extent, color, 0f, SKStrokeCap.Butt);
+                ctx.DrawLine(-Extent, v, Extent, v, color, 0f, SKStrokeCap.Butt);
+            }
+
+            _frame ??= MakeFrame();
+            ctx.StrokeDashedPath(_frame, ctx.Theme.Primary, 0f, 6f / Zoom, 4f / Zoom);
+        }
+
+        protected override void OnDetached()
+        {
+            _frame?.Dispose();
+            _frame = null;
+        }
+
+        private static SKPath MakeFrame()
+        {
+            var path = new SKPath();
+            path.AddRect(new SKRect(
+                ViewportContentArea.X - 8f, ViewportContentArea.Y - 8f,
+                ViewportContentArea.Right + 8f, ViewportContentArea.Bottom + 8f));
+            return path;
+        }
+    }
+
+    // ── ColorSwatch & ColorPicker ─────────────────────────────────────────────
+
+    private static Widget BuildColorSection()
+    {
+        var preview = new Stack { Width = 96f, Height = 44f, Background = SKColor.FromHex("#5B9CFF"), CornerRadius = 6f };
+        var hex     = new Label { Text = ColorPicker.ToHex(preview.Background), VAlign = VAlign.Center };
+
+        var recent  = new ObservableList<SKColor>();
+        var palette = new ObservableList<SKColor>([
+            SKColor.FromHex("#5B9CFF"), SKColor.FromHex("#FF6B5B"), SKColor.FromHex("#4CC38A"),
+            SKColor.FromHex("#F5B83D"), SKColor.FromHex("#B07CFF"), SKColor.FromHex("#2EC4C980"),
+        ]);
+
+        var fill = new ColorSwatch(preview.Background)
+            .OnChange(c =>
+            {
+                preview.Background = c;
+                hex.Text = ColorPicker.ToHex(c);
+                preview.Invalidate();
+            });
+        fill.Picker.AddSwatches("Palette", palette);
+
+        var opaque   = new ColorSwatch(SKColor.FromHex("#FF6B5B")).WithAlpha(false);
+        var readOnly = new ColorSwatch(SKColor.FromHex("#3DDC8480")).AsReadOnly();
+
+        var inline = new ColorPicker(SKColor.FromHex("#FFC14D"))
+            .AddSwatches("Recent", recent)
+            .AddSwatches("Palette", palette);
+        var inlineHex = new Label { Text = ColorPicker.ToHex(inline.Color), VAlign = VAlign.Top };
+        inline.ColorChanged += c => inlineHex.Text = ColorPicker.ToHex(c);
+        inline.EditCompleted += c =>
+        {
+            recent.Remove(c);
+            recent.Insert(0, c);
+            if (recent.Count > 8) recent.RemoveAt(recent.Count - 1);
+        };
+
+        return new Column(
+            new Label { Text = "Click a swatch to open its popup picker. Transparent colors render over a checkerboard.", WordWrap = true },
+            new Wrap(
+                Captioned("Fill", fill),
+                Captioned("No alpha", opaque),
+                Captioned("Read only", readOnly),
+                preview,
+                hex
+            ).WithSpacing(16f, 8f),
+            new Separator { Margin = new Thickness(0, 4f) },
+            new Label { Text = "Inline ColorPicker — try the eyedropper (click anywhere in the window; Escape cancels). Finished edits populate Recent:", WordWrap = true },
+            new Row(inline, inlineHex).WithSpacing(16f)
+        ).WithSpacing(10f);
+
+        static Widget Captioned(string caption, Widget swatch)
+        {
+            swatch.VAlign = VAlign.Center;
+            return new Row(swatch, new Label { Text = caption, VAlign = VAlign.Center }).WithSpacing(8f);
+        }
+    }
+
+    // ── GradientBar ───────────────────────────────────────────────────────────
+
+    private static Widget BuildGradientSection()
+    {
+        var gradient   = new GradientBar(new ColorStop(0f, SKColor.FromHex("#5B9CFF")), new ColorStop(1f, SKColor.FromHex("#FF6B5B00")));
+        var stopPicker = new ColorPicker(gradient.SelectedStop.Color);
+        var stopLabel  = new Label { Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+
+        void ShowStop() => stopLabel.Text = $"Stop {gradient.SelectedIndex + 1} of {gradient.Stops.Count} at {gradient.SelectedStop.Offset:0.00}";
+        gradient.OnSelectionChange(_ => { stopPicker.Color = gradient.SelectedStop.Color; ShowStop(); });
+        gradient.OnChange(ShowStop);
+        stopPicker.ColorChanged += c => gradient.SetStopColor(gradient.SelectedIndex, c);
+        ShowStop();
+
+        return new Column(
+            new Label { Text = "Click the strip to add a stop, drag handles to move them, drag off or press Delete to remove (min 2). The picker edits the selected stop.", WordWrap = true },
+            gradient,
+            stopLabel,
+            stopPicker
+        ).WithSpacing(10f);
+    }
+
+    // ── DirectionPicker ───────────────────────────────────────────────────────
+
+    private static Widget BuildDirectionSection()
+    {
+        var directionLabel = new Label { Text = "Azimuth 225°, elevation 45°" };
+        var committedLabel = new Label { Text = "Committed: none yet", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var largeDirection = new DirectionPicker { Width = 112f }.WithDirection(225f, 45f);
+        var direction = new DirectionPicker()
+            .WithDirection(225f, 45f)
+            .OnChange((az, el) =>
+            {
+                directionLabel.Text = $"Azimuth {az:0}°, elevation {el:0}°";
+                largeDirection.SetDirection(az, el);
+            })
+            .OnCommit((az, el) => committedLabel.Text = $"Committed: {az:0}°, {el:0}°");
+
+        return new Column(
+            new Label { Text = "Drag on the sphere: angle around centre is azimuth, distance from rim is elevation. Arrow keys step by 5°.", WordWrap = true },
+            new Row(direction, new Column(directionLabel, committedLabel) { Spacing = 4f, VAlign = VAlign.Center }, largeDirection).WithSpacing(16f),
+            new Label { Text = "Elevation comparison (80°, 45°, 10° from upper-left):", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted },
+            new Row(
+                new DirectionPicker().WithDirection(225f, 80f),
+                new DirectionPicker().WithDirection(225f, 45f),
+                new DirectionPicker().WithDirection(225f, 10f)
+            ).WithSpacing(16f)
+        ).WithSpacing(10f);
+    }
+
+    // ── Images, 9-Slice & File Drop ───────────────────────────────────────────
+
+    private static Widget BuildImageSection(Image dropped, Label dropStatus)
+    {
+        var rasterImage = Image.FromBitmap(CreateGradientBitmap()).WithSize(240, 150);
+        var svgImage    = Image.FromSvgString(SvgSource).WithSize(240, 150);
+        var pixelImage  = Image.FromBitmap(CreatePixelBitmap()).WithSize(96, 96).WithSmoothing(false);
+
+        var stretchStatus = new Label { Text = "Stretch: Uniform", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+
+        var nineSliceFill = NineSliceFill.Stretch;
+        float nineSliceInset = 12f;
+        float nineSliceScale = 1f;
+        var nineSliceImage = Image.FromBitmap(CreateNineSliceFrameBitmap())
+            .WithSize(260, 84)
+            .WithNineSlice(nineSliceInset, nineSliceFill, nineSliceScale);
+        var nineSliceStatus = new Label { Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        void SyncNineSlice()
+        {
+            nineSliceImage.NineSlice = new NineSlice(nineSliceInset, nineSliceFill, nineSliceScale);
+            nineSliceStatus.Text = $"Box: {nineSliceImage.Width:0}×{nineSliceImage.Height:0}  |  Inset: {nineSliceInset:0} px  |  Scale: {nineSliceScale:0.0}×  |  Fill: {nineSliceFill}";
+        }
+        SyncNineSlice();
+
+        return new Column(
+            new Wrap(
+                new Column(new Label { Text = "Raster Bitmap", Role = TextRole.Small, Bold = true }, rasterImage).WithSpacing(6f),
+                new Column(new Label { Text = "Vector SVG", Role = TextRole.Small, Bold = true }, svgImage).WithSpacing(6f),
+                new Column(
+                    new Label { Text = "8×8 Pixel Art", Role = TextRole.Small, Bold = true },
+                    pixelImage,
+                    new Toggle(false, "Smoothing").OnChange(v => pixelImage.Smoothing = v)
+                ).WithSpacing(6f)
+            ).WithSpacing(20f, 12f),
+            new Row(
+                new Toggle(true, "Show images").OnChange(v =>
+                {
+                    rasterImage.IsVisible = v;
+                    svgImage.IsVisible    = v;
+                }),
+                new Toggle(false, "Fill stretch").OnChange(v =>
+                {
+                    var stretch         = v ? ImageStretch.Fill : ImageStretch.Uniform;
+                    rasterImage.Stretch = stretch;
+                    svgImage.Stretch    = stretch;
+                    stretchStatus.Text  = $"Stretch: {stretch}";
+                }),
+                stretchStatus
+            ).WithSpacing(16f),
+            new Separator { Margin = new Thickness(0, 4f) },
+            new Label { Text = "9-Slice Image", Bold = true },
+            nineSliceImage,
+            nineSliceStatus,
+            new Wrap(
+                new ToggleGroup<NineSliceFill>()
+                    .AddOption(NineSliceFill.Stretch, "Stretch")
+                    .AddOption(NineSliceFill.Tile, "Tile")
+                    .WithSelected(NineSliceFill.Stretch)
+                    .OnChange(v => { nineSliceFill = v; SyncNineSlice(); }),
+                new Row(new Label { Text = "W:", Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 20f, Max = 420f, Value = 260f, Width = 100f }.OnChange(v => { nineSliceImage.Width = v; SyncNineSlice(); })).WithSpacing(4f),
+                new Row(new Label { Text = "H:", Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 20f, Max = 180f, Value = 84f, Width = 90f }.OnChange(v => { nineSliceImage.Height = v; SyncNineSlice(); })).WithSpacing(4f),
+                new Row(new Label { Text = "Inset:", Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 2f, Max = 16f, Value = 12f, Width = 80f }.OnChange(v => { nineSliceInset = v; SyncNineSlice(); })).WithSpacing(4f),
+                new Row(new Label { Text = "Scale:", Role = TextRole.Small, VAlign = VAlign.Center }, new Slider { Min = 0.5f, Max = 2.5f, Value = 1f, Width = 80f }.OnChange(v => { nineSliceScale = v; SyncNineSlice(); })).WithSpacing(4f)
+            ).WithSpacing(10f, 8f),
+            new Separator { Margin = new Thickness(0, 4f) },
+            new Label { Text = "Dropped Files", Bold = true },
+            dropStatus,
+            dropped
+        ).WithSpacing(10f);
+    }
+
+    private static SKBitmap CreateNineSliceFrameBitmap()
+    {
+        const int S = 36, R = 10;
+        var bmp = new SKBitmap(S, S);
+        using var canvas = new SKCanvas(bmp);
+        canvas.Clear(SKColors.Transparent);
+        using var fill   = new SKPaint { Color = new SKColor(0x31, 0x32, 0x44), IsAntialias = true };
+        using var border = new SKPaint { Color = new SKColor(0x89, 0xB4, 0xFA), Style = SKPaintStyle.Stroke, StrokeWidth = 3f, IsAntialias = true };
+        using var dot    = new SKPaint { Color = new SKColor(0x58, 0x5B, 0x70), IsAntialias = true };
+        canvas.DrawRoundRect(new SKRect(2, 2, S - 2, S - 2), R, R, fill);
+        canvas.DrawRoundRect(new SKRect(2, 2, S - 2, S - 2), R, R, border);
+        canvas.DrawCircle(S * 0.5f, S * 0.5f, 3f, dot);
+        return bmp;
+    }
+
+    private static SKBitmap CreatePixelBitmap()
+    {
+        var bmp = new SKBitmap(8, 8);
+        for (int y = 0; y < 8; y++)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                bool on = (x + y) % 3 == 0 || x == y;
+                bmp.SetPixel(x, y, on ? new SKColor(0x89, 0xB4, 0xFA) : new SKColor(0x1E, 0x1E, 0x2E));
+            }
+        }
+        return bmp;
+    }
+
+    private static SKBitmap CreateGradientBitmap()
+    {
+        const int W = 240, H = 150;
+        var bmp = new SKBitmap(W, H);
+        using var canvas = new SKCanvas(bmp);
+
+        using (var p = new SKPaint
+        {
+            Shader = SKShader.CreateLinearGradient(
+                new SKPoint(0, 0), new SKPoint(W, H),
+                [new SKColor(0x89, 0xB4, 0xFA), new SKColor(0xA6, 0xE3, 0xA1)],
+                SKShaderTileMode.Clamp),
+            IsAntialias = true
+        })
+            canvas.DrawRect(new SKRect(0, 0, W, H), p);
+
+        using (var p = new SKPaint { Color = new SKColor(0xFF, 0xFF, 0xFF, 0x50), IsAntialias = true })
+        {
+            canvas.DrawCircle(W * 0.28f, H * 0.40f, 38f, p);
+            canvas.DrawCircle(W * 0.75f, H * 0.65f, 46f, p);
+        }
+
+        using var font      = new SKFont(SKTypeface.Default, 15f);
+        using var textPaint = new SKPaint { Color = SKColors.White, IsAntialias = true };
+        canvas.DrawText("Raster", W * 0.5f, H * 0.5f - 8f, SKTextAlign.Center, font, textPaint);
+        canvas.DrawText("Bitmap", W * 0.5f, H * 0.5f + 12f, SKTextAlign.Center, font, textPaint);
+
+        return bmp;
+    }
+
+    private const string SvgSource = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="240" height="150" viewBox="0 0 240 150">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+              <stop offset="0%"   stop-color="#F38BA8"/>
+              <stop offset="100%" stop-color="#CBA6F7"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="150" fill="url(#g)"/>
+          <circle cx="72"  cy="60"  r="38" fill="white" opacity="0.25"/>
+          <circle cx="180" cy="98"  r="46" fill="white" opacity="0.20"/>
+          <text x="120" y="70" text-anchor="middle" fill="white" font-size="15" font-family="Segoe UI">Vector</text>
+          <text x="120" y="92" text-anchor="middle" fill="white" font-size="15" font-family="Segoe UI">SVG</text>
+        </svg>
+        """;
+
+    private static Widget MakeCard(Widget content)
+        => new PaddingBox(content, 16f)
+        {
+            BackgroundSource = t => t.Surface,
+            CornerRadius     = 8f,
+        };
+}

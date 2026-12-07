@@ -4,6 +4,10 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Gallery reorganization
+- Consolidated the 17 fragmented Gallery tabs into 9 logically grouped tabs (`Counter`, `Controls`, `Inputs`, `Layout`, `Data`, `Graphics`, `Overlays`, `System`, `Settings`) while keeping `CounterExample` and `SettingsExample` intact.
+- Grouped every ApexUI widget and layout feature under its matching domain: core controls & typography (`ControlsExample`), text/numeric/dropdown/swatch/reset inputs (`InputsExample`), workspace split panels + layout containers (`LayoutExample`), virtualized/list/tree/reorder/fold views (`DataExample`), viewport/color/gradient/direction/image/9-slice/file-drop (`GraphicsExample`), dialogs/menus/tooltips/toasts/overlays (`OverlaysExample`), and toolbars/key-hints/commands/platform dialogs (`SystemExample`).
+
 ### `ApexUI.Web` WebGL2 GPU surface, browser clipboard, and input polish
 - `WebGlSurface` + `WebPlatform`: added GPU-accelerated WebGL2 rendering bound to Skia via Emscripten's `Module.GL` (`GRGlInterface.Create` / `GRContext.CreateGl` / `GRBackendRenderTarget`), with automatic fallback to the 2D Canvas software surface, `webglcontextlost`/`webglcontextrestored` recovery, `IsGpuAccelerated`, and `TryReadPixel` readback (with MSAA snapshot fallback).
 - Browser clipboard: wired trusted DOM `paste`, `copy`, and `cut` events in `apexui.js` and `WebPlatform` so `TextInput` and `TextArea` copy/cut/paste seamlessly with the OS clipboard without permission prompts, while keeping `navigator.clipboard.writeText` synced for programmatic copies. Updated `TextInput` and `TextArea` to accept `KeyGesture.PrimaryModifier` (`Cmd` on macOS) in addition to `Ctrl`.
