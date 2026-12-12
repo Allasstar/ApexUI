@@ -33,6 +33,8 @@ public sealed class DesktopPlatform : IPlatform
     private SKSurface?         _surface;
     private SKBitmap?          _pixel;
     private ContentScale?      _contentScale;
+    private DesktopGpuWorker?  _gpuWorker;
+    private bool               _gpuWorkerFailed;
 
     // Framebuffer pixels per window coordinate: 1 on Windows and X11, 2 on Retina macOS.
     private float _pixelRatio = 1f;
@@ -106,6 +108,9 @@ public sealed class DesktopPlatform : IPlatform
                 _window.DoRender();
             }
         }
+        // Outside any GLFW callback: GLFW destroys windows only from the main loop.
+        _gpuWorker?.Dispose();
+        _gpuWorker = null;
         _window.DoEvents();
         _window.Reset();
 
@@ -168,6 +173,21 @@ public sealed class DesktopPlatform : IPlatform
     public void SetClipboardText(string text)
     {
         if (_keyboard is not null) _keyboard.ClipboardText = text;
+    }
+
+    // A hidden window with its own OpenGL context, current on a worker thread.
+    public IGpuWorker? GpuWorker
+    {
+        get
+        {
+            if (_gpuWorker is null && !_gpuWorkerFailed && _gl is not null && !_window.IsClosing)
+            {
+                _gpuWorker = DesktopGpuWorker.Create(_window);
+                _gpuWorkerFailed = _gpuWorker is null;
+            }
+
+            return _gpuWorker;
+        }
     }
 
     public bool CanReadPixels => true;

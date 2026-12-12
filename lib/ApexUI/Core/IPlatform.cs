@@ -44,6 +44,11 @@ public interface IPlatform
         return false;
     }
 
+    /// A GPU context on a background thread, for drawing off the UI thread, or null when the platform has none or it
+    /// could not be created. Made on first use, which must be on the UI thread once the window is open, and released
+    /// when the window closes.
+    IGpuWorker? GpuWorker => null;
+
     /// Whether the platform sends KeyDown again for each auto-repeat of a held key, as a browser does. When false,
     /// UiHost repeats the held key itself, timed by SystemKeyRepeat.
     bool RepeatsKeys => false;

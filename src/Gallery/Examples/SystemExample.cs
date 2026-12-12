@@ -1,7 +1,7 @@
 namespace ApexUI.Gallery.Examples;
 
 /// Demonstrates app-level & platform features: ButtonGroup toolbars, live KeyHint status bar (ModifiersChanged),
-/// CommandManager shortcuts with KeyRepeat, native file dialogs and window title control.
+/// CommandManager shortcuts with KeyRepeat, native file dialogs, window title control and the GPU worker.
 public class SystemExample : Widget
 {
     private const string Pointer = "M5 3l14 8-6 2-3 6z";
@@ -12,6 +12,7 @@ public class SystemExample : Widget
     private const string Redo    = "M15 14l5-5-5-5 M20 9H9a5 5 0 0 0 0 10h3";
     private const string Minus   = "M6 12h12";
     private const string Plus    = "M6 12h12 M12 6v12";
+    private const int    PictureSize = 192;
 
     private static readonly (string Key, string Text, KeyHintKind Kind)[] Hints =
     [
@@ -137,6 +138,36 @@ public class SystemExample : Widget
 
         var title = new TextInput { Grow = 1f }.WithValue("ApexUI Demo");
 
+        // ── Platform: GPU worker ──────────────────────────────────────────────
+        Image picture;
+        using (var blank = new SKBitmap(PictureSize, PictureSize))
+        {
+            blank.Erase(SKColors.Black);
+            picture = Image.FromBitmap(blank).WithSize(PictureSize, PictureSize);
+        }
+
+        var gpuStatus = new Label
+        {
+            Text = "Draws a picture off the UI thread: on the GPU worker when the platform has one, else on the CPU.",
+            WordWrap = true,
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+        };
+        int seed = 0;
+
+        async void RenderOffThread()
+        {
+            int pictureSeed = ++seed;
+            TimeSpan start = Host!.Platform.Now;
+            IGpuWorker? gpu = Host.Platform.GpuWorker;
+            using SKBitmap bitmap = gpu is null
+                ? await Task.Run(() => DrawPicture(null, pictureSeed))
+                : await gpu.RunAsync(context => DrawPicture(context, pictureSeed));
+            picture.SetBitmap(bitmap);
+            string where = gpu is null ? "CPU (no GPU worker on this platform)" : "GPU worker";
+            gpuStatus.Text = $"{where}: {(Host.Platform.Now - start).TotalMilliseconds:0} ms";
+        }
+
         AddChild(new PaddingBox(
             new Column(
 
@@ -193,6 +224,15 @@ public class SystemExample : Widget
                     path,
                     new Separator { Margin = new Thickness(0, 4f) },
                     new Row(title, new Button("Set Window Title", () => Host!.Platform.SetTitle(title.Value))).WithSpacing(8f)
+                ).WithSpacing(10f)),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                new Label { Text = "Platform — GPU Worker", Bold = true, Role = TextRole.Heading },
+                MakeCard(new Column(
+                    new Button("Render off the UI thread", RenderOffThread),
+                    gpuStatus,
+                    picture
                 ).WithSpacing(10f))
 
             ).WithSpacing(16f),
@@ -243,6 +283,26 @@ public class SystemExample : Widget
             _hints[i].IsVisible     = !holding || (key & held) != 0;
             _hints[i].IsHighlighted = holding && (key & held) != 0;
         }
+    }
+
+    // Runs on the worker's thread; the GPU surface never leaves it, only the pixels read back.
+    private static SKBitmap DrawPicture(GRContext? gpu, int seed)
+    {
+        var info = new SKImageInfo(PictureSize, PictureSize, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using SKSurface surface = (gpu is null ? null : SKSurface.Create(gpu, false, info)) ?? SKSurface.Create(info);
+        SKCanvas canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+        var random = new Random(seed);
+        using var paint = new SKPaint { IsAntialias = true, BlendMode = SKBlendMode.Plus };
+        for (int i = 0; i < 400; i++)
+        {
+            paint.Color = SKColor.FromHsv(random.Next(360), 70f, 60f, 90);
+            canvas.DrawCircle(random.Next(PictureSize), random.Next(PictureSize), 4 + random.Next(28), paint);
+        }
+
+        var bitmap = new SKBitmap(info);
+        surface.ReadPixels(info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0);
+        return bitmap;
     }
 
     private static IconButton ToolButton(string path) => new(new Icon(path, IconStyle.Stroke));

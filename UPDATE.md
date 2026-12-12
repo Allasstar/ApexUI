@@ -4,6 +4,12 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### GPU worker for drawing off the UI thread
+- New `IGpuWorker` (`RunAsync<T>(Func<GRContext, T>, CancellationToken)`): a GPU context on a thread of its own, running jobs one at a time with its `GRContext` current, for exports, bakes and thumbnails that would otherwise fall back to the CPU off the UI thread. A job cancelled before it starts completes as cancelled without running; video memory a job leaves behind is purged after it.
+- `IPlatform.GpuWorker` (default `null`): made on first use from the UI thread and released when the window closes. `DesktopPlatform` backs it with the OpenGL context of a hidden 1×1 window kept current on a dedicated thread; the browser backend has none.
+- Gallery: the System tab's new "Platform — GPU Worker" card draws a picture on the worker (or on the CPU without one) and shows the time it took.
+- 1 new test.
+
 ### SkiaSharp 4.159.0, Svg.Skia 5.2.5 & test dependency updates
 - Upgraded `SkiaSharp` and all `SkiaSharp.NativeAssets.*` packages (`Win32`, `macOS`, `Linux`, `WebAssembly`) from `3.119.4` to `4.159.0`, and `Svg.Skia` from `2.0.0.8` to `5.2.5`.
 - Updated `DrawContext` for SkiaSharp 4 (`SKSamplingOptions` on `DrawImage`, `SKPathBuilder` for `StrokeTriangle`, round-capped `DrawLine` for `DrawChevron`/`DrawCheckmark`, and cached unit triangle + `SKMatrix` for zero-allocation `FillTriangle`).

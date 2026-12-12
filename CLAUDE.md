@@ -256,6 +256,8 @@ void SetMinimumSize(float width, float height)   // logical units, 0 = no limit;
 bool RepeatsKeys => false            // true: the backend sends its own key repeats; false: UiHost makes them
 KeyRepeat? SystemKeyRepeat => null   // the system's delay and rate (desktop: read on Windows)
 bool CanReadPixels => false; bool TryReadPixel(int x, int y, out SKColor c)   // one pixel of the frame being rendered (UiHost calls it inside Render); desktop reads its surface
+IGpuWorker? GpuWorker => null   // GPU context on its own thread; made on first use (UI thread), released on close. Desktop: hidden window's GL context
+// IGpuWorker: Task<T> RunAsync<T>(Func<GRContext, T> work, CancellationToken) — jobs run in order; read results back to raster before returning
 // FileDialogOptions(string Title, IReadOnlyList<FileFilter> Filters, string? SuggestedFileName); FileFilter(string Name, IReadOnlyList<string> Extensions) without dots
 // Desktop: Win32 common dialogs and the COM folder picker (STA thread, owned by the window), osascript on macOS, zenity/kdialog on Linux.
 
