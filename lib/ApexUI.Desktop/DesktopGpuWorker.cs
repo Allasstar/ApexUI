@@ -5,9 +5,9 @@ using Silk.NET.Windowing;
 namespace ApexUI.Desktop;
 
 /// IGpuWorker over the OpenGL context of a hidden 1×1 window, kept current on a dedicated thread.
-/// GLFW creates and destroys windows only on the main thread, so Create and Dispose run there;
+/// GLFW creates and destroys windows only on the main thread, so Create, TryCreateStandalone and Dispose run there;
 /// a context may be current on any one thread at a time.
-internal sealed class DesktopGpuWorker : IGpuWorker, IDisposable
+public sealed class DesktopGpuWorker : IGpuWorker, IDisposable
 {
     private readonly IWindow _window;
     private readonly BlockingCollection<Action<GRContext>> _jobs = new();
@@ -24,13 +24,19 @@ internal sealed class DesktopGpuWorker : IGpuWorker, IDisposable
     }
 
     /// Null when the window or its context cannot be made. Call on the UI thread.
-    public static DesktopGpuWorker? Create(IWindow owner)
+    internal static DesktopGpuWorker? Create(IWindow owner) => CreateInternal(owner);
+
+    /// Creates a standalone worker without an application window, for headless or CLI tools.
+    /// Returns null when no display or OpenGL context is available. Call and dispose on the main thread.
+    public static DesktopGpuWorker? TryCreateStandalone() => CreateInternal(owner: null);
+
+    private static DesktopGpuWorker? CreateInternal(IWindow? owner)
     {
         var options = WindowOptions.Default with
         {
             Title                      = string.Empty,
             Size                       = new Vector2D<int>(1, 1),
-            API                        = owner.API,
+            API                        = owner?.API ?? WindowOptions.Default.API,
             IsVisible                  = false,
             VSync                      = false,
             ShouldSwapAutomatically    = false,
@@ -38,15 +44,30 @@ internal sealed class DesktopGpuWorker : IGpuWorker, IDisposable
             PreferredStencilBufferBits = 0,
             Samples                    = 0,
         };
-        IWindow window = Window.Create(options);
-        window.Initialize();
-        // Initialize leaves the new context current here; the UI thread keeps drawing with the window's own.
-        window.GLContext?.Clear();
-        owner.GLContext?.MakeCurrent();
-        if (window.GLContext is null)
+
+        IWindow? window = null;
+        try
         {
-            window.Reset();
-            window.Dispose();
+            window = Window.Create(options);
+            window.Initialize();
+            // Initialize leaves the new context current here; the UI thread keeps drawing with the window's own.
+            window.GLContext?.Clear();
+            owner?.GLContext?.MakeCurrent();
+            if (window.GLContext is null)
+            {
+                window.Reset();
+                window.Dispose();
+                return null;
+            }
+        }
+        catch
+        {
+            owner?.GLContext?.MakeCurrent();
+            if (window is not null)
+            {
+                try { window.Reset(); } catch { }
+                try { window.Dispose(); } catch { }
+            }
             return null;
         }
 
@@ -108,10 +129,20 @@ internal sealed class DesktopGpuWorker : IGpuWorker, IDisposable
 
     private void Work()
     {
-        _window.GLContext!.MakeCurrent();
-        _glInterface = GRGlInterface.Create();
-        _context = _glInterface is null ? null : GRContext.CreateGl(_glInterface);
-        _started.Set();
+        try
+        {
+            _window.GLContext!.MakeCurrent();
+            _glInterface = GRGlInterface.Create();
+            _context = _glInterface is null ? null : GRContext.CreateGl(_glInterface);
+        }
+        catch
+        {
+            _context = null;
+        }
+        finally
+        {
+            _started.Set();
+        }
 
         if (_context is not null)
         {
@@ -121,6 +152,6 @@ internal sealed class DesktopGpuWorker : IGpuWorker, IDisposable
         }
 
         _glInterface?.Dispose();
-        _window.GLContext.Clear();
+        try { _window.GLContext?.Clear(); } catch { }
     }
 }

@@ -148,7 +148,7 @@ public class SystemExample : Widget
 
         var gpuStatus = new Label
         {
-            Text = "Draws a picture off the UI thread: on the GPU worker when the platform has one, else on the CPU.",
+            Text = "Draws a picture off the UI thread: on IPlatform.GpuWorker when the platform has one, else on the CPU. Headless tools can create one directly with DesktopGpuWorker.TryCreateStandalone().",
             WordWrap = true,
             Role = TextRole.Small,
             ColorSource = t => t.OnSurfaceMuted,

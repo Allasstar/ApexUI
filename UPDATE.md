@@ -7,7 +7,8 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 ### GPU worker for drawing off the UI thread
 - New `IGpuWorker` (`RunAsync<T>(Func<GRContext, T>, CancellationToken)`): a GPU context on a thread of its own, running jobs one at a time with its `GRContext` current, for exports, bakes and thumbnails that would otherwise fall back to the CPU off the UI thread. A job cancelled before it starts completes as cancelled without running; video memory a job leaves behind is purged after it.
 - `IPlatform.GpuWorker` (default `null`): made on first use from the UI thread and released when the window closes. `DesktopPlatform` backs it with the OpenGL context of a hidden 1×1 window kept current on a dedicated thread; the browser backend has none.
-- Gallery: the System tab's new "Platform — GPU Worker" card draws a picture on the worker (or on the CPU without one) and shows the time it took.
+- `DesktopGpuWorker.TryCreateStandalone()`: creates a standalone `IGpuWorker` (`IDisposable`) without an app window, for CLI and headless tools. Must be created and disposed on the main thread; returns `null` when no display or OpenGL context is available.
+- Gallery: the System tab's new "Platform — GPU Worker" card draws a picture on the worker (or on the CPU without one), shows the time it took, and notes standalone usage.
 - 1 new test.
 
 ### SkiaSharp 4.159.0, Svg.Skia 5.2.5 & test dependency updates
