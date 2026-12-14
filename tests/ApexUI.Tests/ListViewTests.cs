@@ -172,4 +172,72 @@ public class ListViewTests
 
         Assert.Equal(scrolledRowY, list.Children.First(c => c is Label { Text: "Item 10" }).WindowBounds.Y);
     }
+
+    [Fact]
+    public void Dragging_ghosts_the_original_row_and_opens_a_landing_space()
+    {
+        var (list, _, _, platform) = Show();
+        float row2Y = list.Children.First(c => c is Label { Text: "Item 2" }).LayoutBounds.Y;
+        float row3Y = list.Children.First(c => c is Label { Text: "Item 3" }).LayoutBounds.Y;
+
+        platform.Move(50, RowCenter(0));
+        platform.Press(50, RowCenter(0));
+        // Drag down to slot 3 (between Item 2 and Item 3).
+        platform.Move(50, 3 * Row + 1);
+        platform.Render().Dispose();
+
+        Widget dragged = list.Children.First(c => c is Label { Text: "Item 0" });
+        Widget row2 = list.Children.First(c => c is Label { Text: "Item 2" });
+        Widget row3 = list.Children.First(c => c is Label { Text: "Item 3" });
+        Assert.True(list.IsDragging);
+        Assert.True(dragged.Opacity < 0.5f);
+        Assert.Equal(1f, row2.Opacity);
+        Assert.Equal(row2Y, row2.LayoutBounds.Y);
+        Assert.Equal(row3Y + Row, row3.LayoutBounds.Y);
+
+        platform.Release(50, 3 * Row + 1);
+        platform.Render().Dispose();
+
+        Assert.Equal(1f, dragged.Opacity);
+        Assert.Equal(row3Y, row3.LayoutBounds.Y);
+    }
+
+    [Fact]
+    public void Right_clicking_during_a_drag_cancels_without_reordering_or_bubbling()
+    {
+        var items = new ObservableList<string>(["Item 0", "Item 1", "Item 2", "Item 3"]);
+        var list = new ListView<string>()
+            .WithReorder()
+            .WithItems(items)
+            .WithTemplate(s => new Label { Text = s })
+            .WithRowHeight(Row);
+        var hostBox = new Column(list);
+        int parentRightReleases = 0;
+        hostBox.PointerReleased += e => { if (e.Button == PointerButton.Right) parentRightReleases++; };
+        var (_, platform) = TestPlatform.Show(hostBox, 300, 200);
+        platform.Render().Dispose();
+
+        int moves = 0;
+        list.Reordered += (_, _) => moves++;
+        float row3Y = list.Children.First(c => c is Label { Text: "Item 3" }).LayoutBounds.Y;
+
+        platform.Move(50, RowCenter(0));
+        platform.Press(50, RowCenter(0));
+        platform.Move(50, 3 * Row + 1);
+        platform.Render().Dispose();
+        Assert.True(list.IsDragging);
+
+        // Right-click cancels immediately and swallows the matching right release.
+        platform.Listener.PointerDown(50, 3 * Row + 1, PointerButton.Right, KeyModifiers.None);
+        platform.Render().Dispose();
+        Assert.False(list.IsDragging);
+        Assert.Equal(1f, list.Children.First(c => c is Label { Text: "Item 0" }).Opacity);
+        Assert.Equal(row3Y, list.Children.First(c => c is Label { Text: "Item 3" }).LayoutBounds.Y);
+
+        platform.Listener.PointerUp(50, 3 * Row + 1, PointerButton.Right, KeyModifiers.None);
+        platform.Release(50, 3 * Row + 1);
+
+        Assert.Equal(0, moves);
+        Assert.Equal(0, parentRightReleases);
+    }
 }

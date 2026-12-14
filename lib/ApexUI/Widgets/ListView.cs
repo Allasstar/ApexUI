@@ -2,19 +2,22 @@ namespace ApexUI.Widgets;
 
 /// A VirtualList with one selected row, a hover highlight, keyboard navigation and optional drag reordering.
 /// Pressing a row selects it (unless a widget inside the row handled the press); Up/Down, Home/End move
-/// the selection while the list has focus. With AllowReorder, dragging a row shows a drop line and, on
-/// release, raises Reordered(from, to) with the row's final index. The list never changes the items
-/// itself: the app moves the item and refreshes the source.
+/// the selection while the list has focus. With AllowReorder, dragging a row ghosts it in place, opens a
+/// highlighted drop space where it will land, and raises Reordered(from, to) on release; right-clicking
+/// cancels the drag. The list never changes the items itself: the app moves the item and refreshes the source.
 public class ListView<T> : VirtualList<T>
 {
     private const float DragThreshold = 4f;
-    private const float DropLineWidth = 2f;
+    private const float GhostOpacity = 0.35f;
+    private const float DropBorderWidth = 1.5f;
+    private const float DropInset = 1f;
 
     private int _hoverIndex = -1;
     private int _pressIndex = -1;
     private float _pressY;
     private bool _dragging;
     private int _dropSlot = -1;
+    private bool _swallowRightRelease;
 
     public ListView()
     {
@@ -60,7 +63,17 @@ public class ListView<T> : VirtualList<T>
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.Handled || e.Button != PointerButton.Left) return;
+        if (e.Handled) return;
+
+        if (_dragging && e.Button == PointerButton.Right)
+        {
+            e.Handled = true;
+            CancelDrag();
+            _swallowRightRelease = true;
+            return;
+        }
+
+        if (e.Button != PointerButton.Left) return;
 
         int index = RowIndexAt(e.Y);
         if (index < 0) return;
@@ -78,6 +91,7 @@ public class ListView<T> : VirtualList<T>
         if (_pressIndex >= 0 && AllowReorder && !_dragging && MathF.Abs(e.Y - _pressY) >= DragThreshold && CapturePointer())
         {
             _dragging = true;
+            InvalidateLayout();
         }
 
         if (_dragging)
@@ -92,6 +106,15 @@ public class ListView<T> : VirtualList<T>
 
     protected override void OnPointerReleased(PointerEventArgs e)
     {
+        if (_swallowRightRelease && e.Button == PointerButton.Right)
+        {
+            _swallowRightRelease = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Button != PointerButton.Left) return;
+
         if (_dragging)
         {
             e.Handled = true;
@@ -109,6 +132,7 @@ public class ListView<T> : VirtualList<T>
     protected override void OnPointerCaptureLost()
     {
         base.OnPointerCaptureLost();
+        _swallowRightRelease = false;
         if (_dragging) EndDrag();
         _pressIndex = -1;
     }
@@ -134,7 +158,15 @@ public class ListView<T> : VirtualList<T>
         ScrollIntoView(index);
     }
 
-    // ── Drawing ───────────────────────────────────────────────────────────────
+    // ── Layout & drawing ──────────────────────────────────────────────────────
+
+    private int ActiveGapSlot => _dragging && _dropSlot >= 0 && _dropSlot != _pressIndex && _dropSlot != _pressIndex + 1 ? _dropSlot : -1;
+
+    protected override float RowOffsetY(int index) => ActiveGapSlot is >= 0 and var gap && index >= gap ? RowHeight : 0f;
+
+    protected override float ExtraHeight => ActiveGapSlot >= 0 ? RowHeight : 0f;
+
+    protected override float RowOpacity(int index) => _dragging && index == _pressIndex ? GhostOpacity : 1f;
 
     // Under the rows, so row content stays readable on top of the highlight.
     protected override void DrawCore(DrawContext ctx)
@@ -142,18 +174,17 @@ public class ListView<T> : VirtualList<T>
         var t = ctx.Theme;
         if (_hoverIndex >= 0 && _hoverIndex != SelectedIndex && !_dragging)
             ctx.FillRoundRect(RowRect(_hoverIndex), t.CornerRadiusSmall, t.SurfaceHover);
-        if (SelectedIndex >= 0)
+        if (SelectedIndex >= 0 && !(_dragging && SelectedIndex == _pressIndex))
             ctx.FillRoundRect(RowRect(SelectedIndex), t.CornerRadiusSmall, t.Selection);
 
+        if (ActiveGapSlot is >= 0 and var gap)
+        {
+            var slot = new Rect(LayoutBounds.X, LayoutBounds.Y + gap * RowHeight - ScrollOffset + DropInset, RowWidth, RowHeight - DropInset * 2f);
+            ctx.FillRoundRect(slot, t.CornerRadiusSmall, t.PrimaryHoverGhost);
+            ctx.StrokeRoundRect(slot, t.CornerRadiusSmall, t.Primary, DropBorderWidth);
+        }
+
         base.DrawCore(ctx);
-    }
-
-    protected override void DrawOverChildren(DrawContext ctx)
-    {
-        if (!_dragging || _dropSlot < 0) return;
-
-        Rect slot = RowRect(_dropSlot);
-        ctx.DrawLine(slot.X, slot.Y, slot.Right, slot.Y, ctx.Theme.Primary, DropLineWidth, SKStrokeCap.Round);
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
@@ -168,7 +199,7 @@ public class ListView<T> : VirtualList<T>
     {
         if (_dropSlot == slot) return;
         _dropSlot = slot;
-        Invalidate();
+        InvalidateLayout();
     }
 
     private void SetHoverIndex(int index)
@@ -178,10 +209,16 @@ public class ListView<T> : VirtualList<T>
         Invalidate();
     }
 
+    private void CancelDrag()
+    {
+        EndDrag();
+        _pressIndex = -1;
+    }
+
     private void EndDrag()
     {
         _dragging = false;
         _dropSlot = -1;
-        Invalidate();
+        InvalidateLayout();
     }
 }

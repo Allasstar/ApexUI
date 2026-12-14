@@ -287,4 +287,59 @@ public class ReorderListTests
         Assert.Equal(1, list.Count);
         Assert.Equal("Only", list.TitleOf(0));
     }
+
+    [Fact]
+    public void Dragging_ghosts_the_original_item_and_opens_a_landing_space()
+    {
+        var (list, _, platform) = Show();
+        float item2Y = ItemBounds(list, 2).Y;
+        float x = GripX(list);
+        float fromY = HeaderBounds(list, 0).CenterY;
+        float toY = ItemBounds(list, 1).Bottom + 1;
+
+        platform.Move(x, fromY);
+        platform.Press(x, fromY);
+        platform.Move(x, toY);
+        platform.Render().Dispose();
+
+        Assert.True(list.IsDragging);
+        Assert.True(Item(list, 0).Opacity < 0.5f);
+        Assert.Equal(1f, Item(list, 1).Opacity);
+        Assert.True(ItemBounds(list, 2).Y > item2Y + 10f);
+
+        platform.Release(x, toY);
+        platform.Render().Dispose();
+
+        Assert.Equal(1f, Item(list, 0).Opacity);
+        Assert.Equal(item2Y, ItemBounds(list, 2).Y);
+    }
+
+    [Fact]
+    public void Right_clicking_during_a_drag_cancels_without_reordering()
+    {
+        var (list, _, platform) = Show();
+        int moves = 0;
+        list.Reordered += (_, _) => moves++;
+        float item2Y = ItemBounds(list, 2).Y;
+        float x = GripX(list);
+        float fromY = HeaderBounds(list, 0).CenterY;
+        float toY = ItemBounds(list, 1).Bottom + 1;
+
+        platform.Move(x, fromY);
+        platform.Press(x, fromY);
+        platform.Move(x, toY);
+        platform.Render().Dispose();
+        Assert.True(list.IsDragging);
+
+        platform.Listener.PointerDown(x, toY, PointerButton.Right, KeyModifiers.None);
+        platform.Render().Dispose();
+        Assert.False(list.IsDragging);
+        Assert.Equal(1f, Item(list, 0).Opacity);
+        Assert.Equal(item2Y, ItemBounds(list, 2).Y);
+
+        platform.Listener.PointerUp(x, toY, PointerButton.Right, KeyModifiers.None);
+        platform.Release(x, toY);
+
+        Assert.Equal(0, moves);
+    }
 }

@@ -12,10 +12,12 @@ public readonly record struct TreeDrop<T>(T? Parent, int Index, bool Into);
 /// last clicked row. Up/Down/Home/End move the selection, Left collapses or goes to the parent, Right
 /// expands or goes to the first child.
 ///
-/// Dragging (AllowDrag) moves the selected rows. Between rows, the pointer's x picks the depth of the
-/// drop; over the middle of a row the items go inside it, at the visual top of its children. CanDrop
-/// refuses drops (the indicator turns Danger and nothing is raised); dropping into a dragged item is
-/// always refused. Dropped(items, target) fires on release with the items top to bottom.
+/// Dragging (AllowDrag) moves the selected rows: dragged rows ghost in place, a gap drop opens a
+/// highlighted space at the target depth, and an into-row drop highlights the target row. Between rows,
+/// the pointer's x picks the depth of the drop; over the middle of a row the items go inside it, at the
+/// visual top of its children. CanDrop refuses drops (the indicator turns Danger and nothing is raised);
+/// dropping into a dragged item is always refused. Right-clicking cancels the drag; Dropped(items, target)
+/// fires on left release with the items top to bottom.
 ///
 /// Items are compared with the comparer given to the constructor, so expansion and selection can survive
 /// items being replaced by equal copies. Call Refresh after the items change: rows are rebuilt only when
@@ -24,6 +26,9 @@ public class TreeView<T> : VirtualList<T> where T : notnull
 {
     private const float DragThreshold = 4f;
     private const float DropLineWidth = 2f;
+    private const float DropBorderWidth = 1.5f;
+    private const float DropInset = 1f;
+    private const float GhostOpacity = 0.35f;
     private const float ArrowSize = 4f;
     private const float ArrowLineWidth = 1.5f;
     // The middle half of a row drops into it; the outer quarters drop between rows.
@@ -39,6 +44,7 @@ public class TreeView<T> : VirtualList<T> where T : notnull
     private readonly List<RowInfo> _nextInfo = [];
     private readonly List<T> _dragged = [];
     private readonly List<int> _draggedRows = [];
+    private readonly HashSet<int> _movingRows = [];
     private IReadOnlyList<T> _roots = [];
     private Func<T, Widget>? _content;
     private bool _anchorSet;
@@ -49,6 +55,7 @@ public class TreeView<T> : VirtualList<T> where T : notnull
     private float _pressY;
     private bool _selectOnRelease;
     private bool _dragging;
+    private bool _swallowRightRelease;
     private Drop _drop = Drop.None;
 
     public TreeView(Func<T, IReadOnlyList<T>> childrenOf, IEqualityComparer<T>? comparer = null)
@@ -222,7 +229,17 @@ public class TreeView<T> : VirtualList<T> where T : notnull
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.Handled || e.Button != PointerButton.Left) return;
+        if (e.Handled) return;
+
+        if (_dragging && e.Button == PointerButton.Right)
+        {
+            e.Handled = true;
+            CancelDrag();
+            _swallowRightRelease = true;
+            return;
+        }
+
+        if (e.Button != PointerButton.Left) return;
 
         int index = RowIndexAt(e.Y);
         if (index < 0) return;
@@ -281,6 +298,15 @@ public class TreeView<T> : VirtualList<T> where T : notnull
 
     protected override void OnPointerReleased(PointerEventArgs e)
     {
+        if (_swallowRightRelease && e.Button == PointerButton.Right)
+        {
+            _swallowRightRelease = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Button != PointerButton.Left) return;
+
         if (_dragging)
         {
             e.Handled = true;
@@ -301,6 +327,7 @@ public class TreeView<T> : VirtualList<T> where T : notnull
     protected override void OnPointerCaptureLost()
     {
         base.OnPointerCaptureLost();
+        _swallowRightRelease = false;
         if (_dragging) EndDrag();
         _pressIndex = -1;
         _selectOnRelease = false;
@@ -341,7 +368,15 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         ScrollIntoView(index);
     }
 
-    // ── Drawing ───────────────────────────────────────────────────────────────
+    // ── Layout & drawing ──────────────────────────────────────────────────────
+
+    private int ActiveGapSlot => _dragging && _drop.Kind == DropKind.Gap && _drop.Allowed && !IsNoOpGap(_drop) ? _drop.Row : -1;
+
+    protected override float RowOffsetY(int index) => ActiveGapSlot is >= 0 and var gap && index >= gap ? RowHeight : 0f;
+
+    protected override float ExtraHeight => ActiveGapSlot >= 0 ? RowHeight : 0f;
+
+    protected override float RowOpacity(int index) => _dragging && _movingRows.Contains(index) ? GhostOpacity : 1f;
 
     // Under the rows, so row content stays readable on top of the highlight.
     protected override void DrawCore(DrawContext ctx)
@@ -350,10 +385,20 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         (int first, int last) = VisibleRange();
         for (int i = first; i <= last; i++)
         {
+            bool ghost = _dragging && _movingRows.Contains(i);
             bool selected = _selected.Contains(_rows[i]);
-            if (selected) ctx.FillRoundRect(RowRect(i), t.CornerRadiusSmall, t.Selection);
+            if (selected && !ghost) ctx.FillRoundRect(RowRect(i), t.CornerRadiusSmall, t.Selection);
             else if (i == _hoverIndex && !_dragging) ctx.FillRoundRect(RowRect(i), t.CornerRadiusSmall, t.SurfaceHover);
-            if (_info[i].HasChildren) DrawArrow(ctx, i);
+            if (_info[i].HasChildren) DrawArrow(ctx, i, ghost);
+        }
+
+        if (ActiveGapSlot is >= 0 and var gap)
+        {
+            float x = LayoutBounds.X + (_drop.Depth + 1) * t.TreeIndent;
+            float w = Math.Max(0f, LayoutBounds.X + RowWidth - x);
+            Rect slot = new(x, LayoutBounds.Y + gap * RowHeight - ScrollOffset + DropInset, w, RowHeight - DropInset * 2f);
+            ctx.FillRoundRect(slot, t.CornerRadiusSmall, t.PrimaryHoverGhost);
+            ctx.StrokeRoundRect(slot, t.CornerRadiusSmall, t.Primary, DropBorderWidth);
         }
 
         base.DrawCore(ctx);
@@ -364,16 +409,22 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         if (!_dragging || _drop.Kind == DropKind.None) return;
 
         Theme t = ctx.Theme;
-        SKColor color = _drop.Allowed ? t.Primary : t.Danger;
         if (_drop.Kind == DropKind.Into)
         {
-            ctx.StrokeRoundRect(RowRect(_drop.Row), t.CornerRadiusSmall, color, DropLineWidth);
+            Rect row = RowRect(_drop.Row);
+            SKColor fill = _drop.Allowed ? t.PrimaryHoverGhost : t.Danger.WithAlpha(0.12f);
+            SKColor border = _drop.Allowed ? t.Primary : t.Danger;
+            ctx.FillRoundRect(row, t.CornerRadiusSmall, fill);
+            ctx.StrokeRoundRect(row, t.CornerRadiusSmall, border, DropBorderWidth);
             return;
         }
 
-        Rect slot = RowRect(_drop.Row);
-        float x = slot.X + (_drop.Depth + 1) * t.TreeIndent;
-        ctx.DrawLine(x, slot.Y, slot.Right, slot.Y, color, DropLineWidth, SKStrokeCap.Round);
+        if (!_drop.Allowed)
+        {
+            Rect slot = RowRect(_drop.Row);
+            float x = slot.X + (_drop.Depth + 1) * t.TreeIndent;
+            ctx.DrawLine(x, slot.Y, slot.Right, slot.Y, t.Danger, DropLineWidth, SKStrokeCap.Round);
+        }
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
@@ -405,14 +456,14 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         return x >= left && x < left + Theme.TreeIndent;
     }
 
-    private void DrawArrow(DrawContext ctx, int index)
+    private void DrawArrow(DrawContext ctx, int index, bool ghost)
     {
         Theme t = ctx.Theme;
         Rect row = RowRect(index);
         float cx = row.X + (_info[index].Depth + 0.5f) * t.TreeIndent;
         float cy = row.CenterY;
         float s = ArrowSize;
-        SKColor color = t.OnSurfaceMuted;
+        SKColor color = ghost ? t.OnSurfaceMuted.WithAlpha(GhostOpacity) : t.OnSurfaceMuted;
         if (IsExpanded(_rows[index]))
         {
             ctx.DrawLine(cx - s, cy - s * 0.5f, cx, cy + s * 0.5f, color, ArrowLineWidth, SKStrokeCap.Round);
@@ -428,7 +479,7 @@ public class TreeView<T> : VirtualList<T> where T : notnull
     private (int First, int Last) VisibleRange()
     {
         if (_rows.Count == 0) return (0, -1);
-        int first = Math.Max(0, (int)(ScrollOffset / RowHeight));
+        int first = Math.Max(0, (int)((ScrollOffset - ExtraHeight) / RowHeight));
         int last = Math.Min(_rows.Count - 1, (int)((ScrollOffset + LayoutBounds.Height) / RowHeight));
         return (first, last);
     }
@@ -488,16 +539,30 @@ public class TreeView<T> : VirtualList<T> where T : notnull
     {
         _dragged.Clear();
         _draggedRows.Clear();
+        _movingRows.Clear();
         for (int i = 0; i < _rows.Count; i++)
         {
-            if (!_selected.Contains(_rows[i]) || HasSelectedAncestor(i)) continue;
-            _dragged.Add(_rows[i]);
-            _draggedRows.Add(i);
+            if (!_selected.Contains(_rows[i])) continue;
+            if (!HasSelectedAncestor(i))
+            {
+                _dragged.Add(_rows[i]);
+                _draggedRows.Add(i);
+            }
+        }
+
+        // Every dragged row and its visible descendants move together and ghost in place.
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            for (int r = i; r >= 0; r = _info[r].ParentRow)
+            {
+                if (_draggedRows.Contains(r)) { _movingRows.Add(i); break; }
+            }
         }
 
         _dragging = _dragged.Count > 0;
         _selectOnRelease = false;
-        if (!_dragging) ReleasePointerCapture();
+        if (_dragging) InvalidateLayout();
+        else ReleasePointerCapture();
     }
 
     private bool HasSelectedAncestor(int row)
@@ -510,13 +575,21 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         return false;
     }
 
+    private void CancelDrag()
+    {
+        EndDrag();
+        _pressIndex = -1;
+        _selectOnRelease = false;
+    }
+
     private void EndDrag()
     {
         _dragging = false;
         _drop = Drop.None;
         _dragged.Clear();
         _draggedRows.Clear();
-        Invalidate();
+        _movingRows.Clear();
+        InvalidateLayout();
     }
 
     private void AutoScroll(float y)
@@ -599,11 +672,23 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         return -1;
     }
 
+    private bool IsNoOpGap(Drop drop)
+    {
+        if (_draggedRows.Count != 1) return false;
+        int r = _draggedRows[0];
+        if (drop.Depth != _info[r].Depth || ParentRowOf(drop) != _info[r].ParentRow) return false;
+        int end = r + 1;
+        while (end < _rows.Count && _info[end].Depth > _info[r].Depth) end++;
+        return drop.Row == r || drop.Row == end;
+    }
+
     private void SetDrop(Drop drop)
     {
         if (_drop == drop) return;
+        int oldGap = ActiveGapSlot;
         _drop = drop;
-        Invalidate();
+        if (ActiveGapSlot != oldGap) InvalidateLayout();
+        else Invalidate();
     }
 
     private readonly record struct RowInfo(int Depth, int ParentRow, int IndexInParent, bool HasChildren);

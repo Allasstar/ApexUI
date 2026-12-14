@@ -148,9 +148,18 @@ public class VirtualList<T> : Widget
     /// Width of the rows: the list minus the scrollbar when one is shown.
     protected float RowWidth => TotalHeight > LayoutBounds.Height ? LayoutBounds.Width - SbWidth : LayoutBounds.Width;
 
+    /// Vertical shift applied to row index (e.g., to open a drop gap while dragging).
+    protected virtual float RowOffsetY(int index) => 0f;
+
+    /// Extra content height beyond Count * RowHeight (e.g., an open drop gap).
+    protected virtual float ExtraHeight => 0f;
+
+    /// Opacity applied to row index when arranged (e.g., ghosting a dragged row).
+    protected virtual float RowOpacity(int index) => 1f;
+
     /// Where row index appears now, in this widget's layout space (scroll applied).
     protected Rect RowRect(int index)
-        => new(LayoutBounds.X, LayoutBounds.Y + index * RowHeight - _scrollOff, RowWidth, RowHeight);
+        => new(LayoutBounds.X, LayoutBounds.Y + index * RowHeight + RowOffsetY(index) - _scrollOff, RowWidth, RowHeight);
 
     /// The row under y (layout space), or -1 above the first or below the last row.
     protected int RowIndexAt(float y)
@@ -208,8 +217,9 @@ public class VirtualList<T> : Widget
         // Cached rows outside the built range are arranged too; unchanged ones return at once.
         foreach (var (index, row) in _cache)
         {
+            row.Opacity = RowOpacity(index);
             row.Measure(new Size(cW, RowHeight));
-            row.Arrange(new Rect(b.X, b.Y + index * RowHeight, cW, RowHeight));
+            row.Arrange(new Rect(b.X, b.Y + index * RowHeight + RowOffsetY(index), cW, RowHeight));
         }
         ApplyScroll();
     }
@@ -239,14 +249,14 @@ public class VirtualList<T> : Widget
 
     // ── Private ───────────────────────────────────────────────────────────────
 
-    private float TotalHeight => (_source?.Count ?? 0) * RowHeight;
+    private float TotalHeight => (_source?.Count ?? 0) * RowHeight + ExtraHeight;
 
     private float MaxScrollOffset(float viewportHeight) => Math.Max(0f, TotalHeight - viewportHeight);
 
     private (int First, int Last) VisibleRows(float viewportHeight)
     {
         int count = _source?.Count ?? 0;
-        int first = Math.Max(0, (int)(_scrollOff / RowHeight));
+        int first = Math.Max(0, (int)((_scrollOff - ExtraHeight) / RowHeight));
         int last  = Math.Min(count - 1, (int)((_scrollOff + viewportHeight) / RowHeight));
         return (first, last);
     }

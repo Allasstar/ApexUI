@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Drag-reorder visuals and right-click cancel in lists
+- `ListView<T>`, `TreeView<T>`, and `ReorderList`: dragging now ghosts the original item(s) (including visible descendants in `TreeView<T>`) in place, opens an empty highlighted landing space where the item will land on release, and cancels the drag on right mouse click without bubbling the right release to parent context menus.
+- `VirtualList<T>`: added protected `RowOffsetY`, `ExtraHeight`, and `RowOpacity` hooks for subclasses that shift or fade individual rows.
+- 6 new tests across `ListViewTests`, `TreeViewTests`, and `ReorderListTests`.
+
 ### GPU worker for drawing off the UI thread
 - New `IGpuWorker` (`RunAsync<T>(Func<GRContext, T>, CancellationToken)`): a GPU context on a thread of its own, running jobs one at a time with its `GRContext` current, for exports, bakes and thumbnails that would otherwise fall back to the CPU off the UI thread. A job cancelled before it starts completes as cancelled without running; video memory a job leaves behind is purged after it.
 - `IPlatform.GpuWorker` (default `null`): made on first use from the UI thread and released when the window closes. `DesktopPlatform` backs it with the OpenGL context of a hidden 1×1 window kept current on a dedicated thread; the browser backend has none.

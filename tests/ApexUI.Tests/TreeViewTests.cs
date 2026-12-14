@@ -303,4 +303,73 @@ public class TreeViewTests
 
         Assert.Equal(2, changes);
     }
+
+    [Fact]
+    public void Dragging_ghosts_dragged_rows_and_descendants_and_opens_a_gap_at_the_landing_slot()
+    {
+        var (tree, _, _, platform) = Show();
+        // Visible: A(0), a1(1), a2(2), B(3), C(4), c1(5).
+        float cY = tree.Children[4].LayoutBounds.Y;
+
+        platform.Move(100, RowCenter(0));
+        platform.Press(100, RowCenter(0));
+        // Drag A (with expanded children a1, a2) down to gap above C (slot 4).
+        platform.Move(5, 4 * Row + 1);
+        platform.Render().Dispose();
+
+        Assert.True(tree.IsDragging);
+        Assert.True(tree.Children[0].Opacity < 0.5f); // A
+        Assert.True(tree.Children[1].Opacity < 0.5f); // a1 (descendant)
+        Assert.True(tree.Children[2].Opacity < 0.5f); // a2 (descendant)
+        Assert.Equal(1f, tree.Children[3].Opacity);   // B
+        Assert.Equal(cY + Row, tree.Children[4].LayoutBounds.Y); // C shifted down by gap
+
+        platform.Release(5, 4 * Row + 1);
+        platform.Render().Dispose();
+
+        Assert.Equal(1f, tree.Children[0].Opacity);
+        Assert.Equal(1f, tree.Children[1].Opacity);
+        Assert.Equal(cY, tree.Children[4].LayoutBounds.Y);
+    }
+
+    [Fact]
+    public void Right_clicking_during_a_tree_drag_cancels_without_dropping_or_bubbling()
+    {
+        List<Node> roots = Sample();
+        var tree = new TreeView<Node>(n => n.Children)
+            .WithExpandByDefault()
+            .WithRoots(roots)
+            .WithTemplate(n => new Label { Text = n.Name })
+            .WithRowHeight(Row)
+            .WithDrag();
+        var container = new Column(tree);
+        int parentRightReleases = 0;
+        container.PointerReleased += e => { if (e.Button == PointerButton.Right) parentRightReleases++; };
+        var (_, platform) = TestPlatform.Show(container, 300, 200);
+        platform.Render().Dispose();
+
+        int drops = 0;
+        tree.Dropped += (_, _) => drops++;
+        float bY = tree.Children[3].LayoutBounds.Y;
+
+        platform.Move(100, RowCenter(4));
+        platform.Press(100, RowCenter(4));
+        platform.Move(5, 3 * Row + 1);
+        platform.Render().Dispose();
+        Assert.True(tree.IsDragging);
+        Assert.Equal(bY + Row, tree.Children[3].LayoutBounds.Y);
+
+        platform.Listener.PointerDown(5, 3 * Row + 1, PointerButton.Right, KeyModifiers.None);
+        platform.Render().Dispose();
+        Assert.False(tree.IsDragging);
+        Assert.Equal(1f, tree.Children[4].Opacity);
+        Assert.Equal(bY, tree.Children[3].LayoutBounds.Y);
+
+        // Release left before right to test reverse release order as well.
+        platform.Release(5, 3 * Row + 1);
+        platform.Listener.PointerUp(5, 3 * Row + 1, PointerButton.Right, KeyModifiers.None);
+
+        Assert.Equal(0, drops);
+        Assert.Equal(0, parentRightReleases);
+    }
 }

@@ -2,7 +2,8 @@ namespace ApexUI.Widgets;
 
 /// A short stack of items of any height (a layer's effects, filters, steps), each a header over an optional body.
 /// The header holds a drag grip, an eye that switches the item on and off, the title and a remove button.
-/// Dragging the grip shows a drop line and, on release, raises Reordered(from, to) with the item's final index;
+/// Dragging the grip ghosts the item in place, opens a highlighted drop space where it will land, and on
+/// release raises Reordered(from, to) with the item's final index; right-clicking cancels the drag.
 /// Alt+Up and Alt+Down on a focused header do the same by one place. The eye flips the item's IsOn and raises
 /// Toggled; the remove button raises Removed. An item with a body folds it away and back from a click anywhere
 /// on its header outside the grip and buttons, its chevron, or Space or Enter on the focused header, and raises
@@ -18,17 +19,21 @@ namespace ApexUI.Widgets;
 public class ReorderList : Widget
 {
     private const float DragThreshold = 4f;
-    private const float DropLineWidth = 2f;
+    private const float GhostOpacity = 0.35f;
+    private const float DropBorderWidth = 1.5f;
     private const string EyeOpenIcon = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
     private const string EyeClosedIcon = "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5";
     private const string RemoveIcon = "M6 6l12 12M18 6L6 18";
     private const string FoldIcon = "M6 15l6-6 6 6";
     private const string UnfoldIcon = "M6 9l6 6 6-6";
 
-    private readonly Column _items = new() { SpacingSource = t => t.SpacingXs };
+    private readonly ItemsColumn _items = new() { SpacingSource = t => t.SpacingXs };
+    private readonly List<float> _dragItemCenters = [];
     private int _pressIndex = -1;
     private float _pressY;
+    private float _dragGapHeight;
     private bool _dragging;
+    private bool _swallowRightRelease;
     private int _dropSlot = -1;
 
     public ReorderList()
@@ -67,6 +72,9 @@ public class ReorderList : Widget
     {
         if (_dragging) ReleasePointerCapture();
         _pressIndex = -1;
+        _swallowRightRelease = false;
+        _dragItemCenters.Clear();
+        _items.SetGap(-1, 0f);
         _items.RemoveAllChildren();
     }
 
@@ -91,7 +99,17 @@ public class ReorderList : Widget
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.Handled || e.Button != PointerButton.Left) return;
+        if (e.Handled) return;
+
+        if (_dragging && e.Button == PointerButton.Right)
+        {
+            e.Handled = true;
+            CancelDrag();
+            _swallowRightRelease = true;
+            return;
+        }
+
+        if (e.Button != PointerButton.Left) return;
 
         int index = GripIndexAt(e.X, e.Y);
         if (index < 0) return;
@@ -106,8 +124,7 @@ public class ReorderList : Widget
 
         if (!_dragging && MathF.Abs(e.Y - _pressY) >= DragThreshold && CapturePointer())
         {
-            _dragging = true;
-            Invalidate();
+            BeginDrag();
         }
 
         if (!_dragging) return;
@@ -118,6 +135,15 @@ public class ReorderList : Widget
     protected override void OnPointerReleased(PointerEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_swallowRightRelease && e.Button == PointerButton.Right)
+        {
+            _swallowRightRelease = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Button != PointerButton.Left) return;
+
         if (_dragging)
         {
             e.Handled = true;
@@ -135,6 +161,7 @@ public class ReorderList : Widget
     protected override void OnPointerCaptureLost()
     {
         base.OnPointerCaptureLost();
+        _swallowRightRelease = false;
         if (_dragging) EndDrag();
         _pressIndex = -1;
     }
@@ -143,18 +170,13 @@ public class ReorderList : Widget
 
     protected override void DrawCore(DrawContext ctx)
     {
-        if (_dragging && _pressIndex >= 0 && _pressIndex < Count)
-            ctx.FillRoundRect(_items.Children[_pressIndex].LayoutBounds, ctx.Theme.CornerRadiusSmall, ctx.Theme.Selection);
-    }
+        if (!_dragging || _items.GapSlot < 0) return;
+        Rect gap = _items.GapBounds;
+        if (gap.Width <= 0f || gap.Height <= 0f) return;
 
-    protected override void DrawOverChildren(DrawContext ctx)
-    {
-        if (!_dragging || _dropSlot < 0 || Count == 0) return;
-
-        float half = _items.Spacing * 0.5f;
-        float y = _dropSlot < Count ? _items.Children[_dropSlot].LayoutBounds.Y - half : _items.Children[Count - 1].LayoutBounds.Bottom + half;
-        Rect bounds = _items.LayoutBounds;
-        ctx.DrawLine(bounds.X, y, bounds.Right, y, ctx.Theme.Primary, DropLineWidth, SKStrokeCap.Round);
+        Theme t = ctx.Theme;
+        ctx.FillRoundRect(gap, t.CornerRadiusSmall, t.PrimaryHoverGhost);
+        ctx.StrokeRoundRect(gap, t.CornerRadiusSmall, t.Primary, DropBorderWidth);
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
@@ -181,10 +203,25 @@ public class ReorderList : Widget
         return -1;
     }
 
+    private int ActiveGapSlot => _dragging && _dropSlot >= 0 && _dropSlot != _pressIndex && _dropSlot != _pressIndex + 1 ? _dropSlot : -1;
+
+    private void BeginDrag()
+    {
+        _dragItemCenters.Clear();
+        for (int i = 0; i < Count; i++)
+            _dragItemCenters.Add(_items.Children[i].LayoutBounds.CenterY);
+
+        Item dragged = ItemAt(_pressIndex);
+        _dragGapHeight = MathF.Min(dragged.LayoutBounds.Height, dragged.HeaderBounds.Height + dragged.Padding.Vertical);
+        dragged.Opacity = GhostOpacity;
+        _dragging = true;
+        Invalidate();
+    }
+
     private int DropSlotAt(float y)
     {
         int slot = 0;
-        while (slot < Count && y > _items.Children[slot].LayoutBounds.CenterY) slot++;
+        while (slot < _dragItemCenters.Count && y > _dragItemCenters[slot]) slot++;
         return slot;
     }
 
@@ -192,13 +229,24 @@ public class ReorderList : Widget
     {
         if (_dropSlot == slot) return;
         _dropSlot = slot;
+        _items.SetGap(ActiveGapSlot, _dragGapHeight);
         Invalidate();
+    }
+
+    private void CancelDrag()
+    {
+        EndDrag();
+        _pressIndex = -1;
     }
 
     private void EndDrag()
     {
+        if (_pressIndex >= 0 && _pressIndex < Count)
+            ItemAt(_pressIndex).Opacity = 1f;
         _dragging = false;
         _dropSlot = -1;
+        _dragItemCenters.Clear();
+        _items.SetGap(-1, 0f);
         Invalidate();
     }
 
@@ -250,6 +298,8 @@ public class ReorderList : Widget
         public Widget? Body { get; }
 
         public Rect GripBounds => _header.GripBounds;
+
+        public Rect HeaderBounds => _header.LayoutBounds;
 
         public bool IsOn
         {
@@ -353,6 +403,66 @@ public class ReorderList : Widget
         protected override void DrawCore(DrawContext ctx)
         {
             if (IsHovered && !_owner.IsDragging) ctx.FillRoundRect(LayoutBounds, CornerRadius, ctx.Theme.SurfaceHover);
+        }
+    }
+
+    private sealed class ItemsColumn : Column
+    {
+        public int GapSlot { get; private set; } = -1;
+        public float GapHeight { get; private set; }
+        public Rect GapBounds { get; private set; }
+
+        public void SetGap(int slot, float height)
+        {
+            if (GapSlot == slot && GapHeight == height) return;
+            GapSlot = slot;
+            GapHeight = height;
+            InvalidateLayout();
+        }
+
+        protected override Size MeasureCore(Size available)
+        {
+            Size s = base.MeasureCore(available);
+            if (GapSlot < 0 || Children.Count == 0) return s;
+            return new Size(s.Width, s.Height + GapHeight + Spacing);
+        }
+
+        protected override void ArrangeCore(Rect r)
+        {
+            if (GapSlot < 0)
+            {
+                GapBounds = default;
+                base.ArrangeCore(r);
+                return;
+            }
+
+            float pos = r.Y;
+            bool first = true;
+            for (int i = 0; i < Children.Count; i++)
+            {
+                if (i == GapSlot)
+                {
+                    if (!first) pos += Spacing;
+                    first = false;
+                    GapBounds = new Rect(r.X, pos, r.Width, GapHeight);
+                    pos += GapHeight;
+                }
+
+                Widget child = Children[i];
+                if (!child.IsVisible) continue;
+                child.Measure(new Size(r.Width, float.PositiveInfinity));
+                if (!first) pos += Spacing;
+                first = false;
+                float h = child.DesiredSize.Height;
+                child.Arrange(new Rect(r.X, pos, r.Width, h));
+                pos += h;
+            }
+
+            if (GapSlot >= Children.Count)
+            {
+                if (!first) pos += Spacing;
+                GapBounds = new Rect(r.X, pos, r.Width, GapHeight);
+            }
         }
     }
 
