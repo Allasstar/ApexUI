@@ -83,6 +83,45 @@ public class PixelPickTests
         Assert.False(picker.IsPickingPixel);
     }
 
+    [Fact]
+    public void The_pick_preview_draws_a_contrasting_badge_with_a_label_and_flips_near_edges()
+    {
+        var dark = Theme.Dark;
+        var (host, platform) = TestPlatform.Show(new Paint(dark.Surface), 200, 120);
+        host.Theme = dark;
+        platform.Render().Dispose();
+
+        host.PickPixel(_ => { });
+        platform.Move(20, 20);
+        using (var bmp = platform.Render())
+        {
+            Assert.Equal(dark.Surface, host.PickPreviewColor);
+            // To the right of the swatch (x > 50, y around 33..45), the hex label and badge border brighten pixels over the dark background.
+            bool hasBrightLabelPixel = false;
+            for (int y = 24; y < 58; y++)
+            for (int x = 52; x < 120; x++)
+            {
+                var p = bmp.GetPixel(x, y);
+                if (p.Red > dark.Surface.Red + 60) { hasBrightLabelPixel = true; break; }
+            }
+            Assert.True(hasBrightLabelPixel);
+        }
+
+        // Near the bottom-right corner, the badge flips to the left/above the pointer so it stays inside the window.
+        platform.Move(195, 115);
+        using (var bmp = platform.Render())
+        {
+            bool hasFlippedBadgePixel = false;
+            for (int y = 75; y < 110; y++)
+            for (int x = 90; x < 188; x++)
+            {
+                var p = bmp.GetPixel(x, y);
+                if (p.Red > dark.Surface.Red + 60) { hasFlippedBadgePixel = true; break; }
+            }
+            Assert.True(hasFlippedBadgePixel);
+        }
+    }
+
     internal static T? Find<T>(Widget root) where T : Widget
     {
         if (root is T match) return match;

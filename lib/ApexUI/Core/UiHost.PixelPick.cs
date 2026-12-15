@@ -9,6 +9,8 @@ public sealed partial class UiHost
     private bool _pickPressed;
     private float _pickX = float.NaN;
     private float _pickY = float.NaN;
+    private SKColor _pickHexColor;
+    private string _pickHexText = "#000000";
 
     /// Whether PickPixel can work: the platform reads back its rendered frames.
     public bool CanPickPixels => Platform.CanReadPixels;
@@ -102,9 +104,42 @@ public sealed partial class UiHost
         }
 
         var t = ctx.Theme;
+        var opaque = PickPreviewColor.WithAlpha(255);
+        if (opaque != _pickHexColor)
+        {
+            _pickHexColor = opaque;
+            _pickHexText = $"#{opaque.Red:X2}{opaque.Green:X2}{opaque.Blue:X2}";
+        }
+
         float size = t.SwatchSize;
-        var chip = new Rect(_pickX + t.SpacingSm, _pickY + t.SpacingSm, size, size);
-        ctx.FillRoundRect(chip, t.CornerRadiusSmall, PickPreviewColor.WithAlpha(255));
-        ctx.StrokeRoundRect(chip, t.CornerRadiusSmall, t.Border);
+        float pad = t.SpacingXs;
+        float gap = t.SpacingSm;
+        float textW = ctx.MeasureText(_pickHexText, t.FontSizeSmall);
+        float pillW = pad + size + gap + textW + t.SpacingSm;
+        float pillH = size + pad * 2f;
+
+        var window = LogicalWindowSize;
+        float offset = t.SpacingSm;
+        float x = _pickX + offset;
+        float y = _pickY + offset;
+        if (x + pillW > window.Width) x = _pickX - offset - pillW;
+        if (y + pillH > window.Height) y = _pickY - offset - pillH;
+        x = Math.Clamp(x, 0f, Math.Max(0f, window.Width - pillW));
+        y = Math.Clamp(y, 0f, Math.Max(0f, window.Height - pillH));
+
+        var pill = new Rect(x, y, pillW, pillH);
+        float pillRadius = t.CornerRadiusControl;
+        ctx.DrawShadow(pill.Translate(0f, t.ShadowOffsetY * 0.5f), pillRadius, t.ShadowBlur, t.Shadow);
+        ctx.FillRoundRect(pill, pillRadius, t.Surface);
+        ctx.StrokeRoundRect(pill, pillRadius, t.OnSurfaceMuted);
+
+        var chip = new Rect(pill.X + pad, pill.Y + pad, size, size);
+        ctx.FillRoundRect(chip, t.CornerRadiusSmall, opaque);
+        // Dual stroke so the swatch edge stays readable over both dark and light colors.
+        ctx.StrokeRoundRect(chip, t.CornerRadiusSmall, SKColors.Black.WithAlpha(0.6f));
+        ctx.StrokeRoundRect(chip.Deflate(new Thickness(1f)), Math.Max(0f, t.CornerRadiusSmall - 1f), SKColors.White.WithAlpha(0.85f));
+
+        var label = new Rect(chip.Right + gap, pill.Y, textW, pill.Height);
+        ctx.DrawText(_pickHexText, label, t.OnSurface, t.FontSizeSmall);
     }
 }
