@@ -164,4 +164,25 @@ public class SplitPanelTests
 
         Assert.Equal(CursorShape.ResizeHorizontal, platform.Cursor);
     }
+
+    [Fact]
+    public void DragEnded_fires_once_when_divider_drag_releases()
+    {
+        var split = new SplitPanel(new FixedBox(10, 10), new FixedBox(10, 10)).WithSplitSize(200);
+        int ended = 0;
+        split.DragEnded += () => ended++;
+        var (_, platform) = TestPlatform.Show(split);
+        platform.Render().Dispose();
+
+        float x = 200 + Divider / 2;
+        platform.Move(x, 50);
+        platform.Press(x, 50);
+        platform.Move(x + 30, 50);
+        platform.Move(x + 60, 50);
+        Assert.Equal(0, ended);
+
+        platform.Release(x + 60, 50);
+        Assert.Equal(1, ended);
+        Assert.Equal(260, split.SplitSize);
+    }
 }

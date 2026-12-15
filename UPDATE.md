@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Desktop window placement and `SplitPanel.DragEnded`
+- `ApexUI.Desktop`: added `WindowPlacement(X, Y, Width, Height, IsMaximized)`, `DesktopPlatform.WithPlacement(WindowPlacement)` (restores position, logical size, and maximized state when visible on a connected monitor's work area), and `DesktopPlatform.Placement` (tracks the last normal bounds and maximized state, readable after `Run` returns).
+- `SplitPanel`: added `DragEnded` event so apps can persist split sizes once per drag instead of every frame.
+- 5 new tests (`WindowPlacementTests`, `SplitPanelTests`).
+
 ### Drag-reorder visuals and right-click cancel in lists
 - `ListView<T>`, `TreeView<T>`, and `ReorderList`: dragging now ghosts the original item(s) (including visible descendants in `TreeView<T>`) in place, opens an empty highlighted landing space where the item will land on release, and cancels the drag on right mouse click without bubbling the right release to parent context menus.
 - `VirtualList<T>`: added protected `RowOffsetY`, `ExtraHeight`, and `RowOpacity` hooks for subclasses that shift or fade individual rows.

@@ -52,6 +52,7 @@ public class SplitPanel : Widget
             if (!_dragging) return;
             _dragging = false;
             Invalidate();
+            _owner.OnDragEnded();
         }
 
         private float Along(PointerEventArgs e) => _owner.Horizontal ? e.X : e.Y;
@@ -139,6 +140,9 @@ public class SplitPanel : Widget
 
     public event Action<float>? SplitSizeChanged;
     public event Action<bool>?  CollapsedChanged;
+    public event Action?        DragEnded;
+
+    private void OnDragEnded() => DragEnded?.Invoke();
 
     public SplitPanel WithSplitSize(float size)  { SplitSize = size; return this; }
     public SplitPanel WithFixedSide(SplitSide s) { FixedSide = s; return this; }

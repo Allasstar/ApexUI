@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -50,6 +51,8 @@ public sealed class DesktopPlatform : IPlatform
     // Logical units; converted to window coordinates with the current scale whenever it changes.
     private (float Width, float Height) _minimumSize;
     private bool        _sizeLimitsPending;
+    private WindowPlacement? _initialPlacement;
+    private WindowPlacement? _placement;
 
     public DesktopPlatform(string title = "ApexUI App", int width = 900, int height = 600)
     {
@@ -84,6 +87,17 @@ public sealed class DesktopPlatform : IPlatform
         _iconPath = path;
         return this;
     }
+
+    /// Restores window position, logical size, and maximized state on startup. Call before Run.
+    public DesktopPlatform WithPlacement(WindowPlacement placement)
+    {
+        if (placement.IsValid) _initialPlacement = placement;
+        return this;
+    }
+
+    /// Last known normal position and logical size, plus whether the window is maximized.
+    /// Remains readable after Run returns.
+    public WindowPlacement? Placement => _placement;
 
     public void Run(IPlatformListener listener)
     {
@@ -264,6 +278,85 @@ public sealed class DesktopPlatform : IPlatform
         glfw.SetWindowSizeLimits(handle, Math.Max(1, (int)MathF.Ceiling(w * toWindow)), Math.Max(1, (int)MathF.Ceiling(h * toWindow)), dontCare, dontCare);
     }
 
+    private unsafe void ApplyInitialPlacement()
+    {
+        if (_initialPlacement is not { IsValid: true } p) return;
+        if (_window.Native?.Glfw is not { } native || GlfwWindowing.GetExistingApi(_window) is not { } glfw) return;
+
+        var handle = (Silk.NET.GLFW.WindowHandle*)native;
+        float toWindow = LogicalToWindowScale(glfw, handle);
+        int screenW = Math.Max(1, (int)MathF.Round(p.Width * toWindow));
+        int screenH = Math.Max(1, (int)MathF.Round(p.Height * toWindow));
+
+        List<ScreenRect> workAreas = ReadMonitorWorkAreas(glfw);
+        bool posVisible = WindowPlacement.IsPositionVisible(p.X, p.Y, screenW, screenH, CollectionsMarshal.AsSpan(workAreas));
+        if (posVisible)
+        {
+            glfw.SetWindowPos(handle, p.X, p.Y);
+            // Moving onto another monitor may change DPI; recompute window size for that monitor.
+            toWindow = LogicalToWindowScale(glfw, handle);
+            screenW = Math.Max(1, (int)MathF.Round(p.Width * toWindow));
+            screenH = Math.Max(1, (int)MathF.Round(p.Height * toWindow));
+        }
+
+        glfw.SetWindowSize(handle, screenW, screenH);
+        glfw.GetWindowPos(handle, out int actualX, out int actualY);
+        _placement = new WindowPlacement(posVisible ? p.X : actualX, posVisible ? p.Y : actualY, p.Width, p.Height, p.IsMaximized);
+
+        if (p.IsMaximized)
+            glfw.MaximizeWindow(handle);
+    }
+
+    private unsafe float LogicalToWindowScale(Silk.NET.GLFW.Glfw glfw, Silk.NET.GLFW.WindowHandle* handle)
+    {
+        glfw.GetWindowSize(handle, out int winW, out _);
+        glfw.GetFramebufferSize(handle, out int fbW, out _);
+        if (winW <= 0 || fbW <= 0) return 1f;
+        float dpiScale = _contentScale?.Read() ?? (fbW / (float)winW);
+        return dpiScale * winW / fbW;
+    }
+
+    private static unsafe List<ScreenRect> ReadMonitorWorkAreas(Silk.NET.GLFW.Glfw glfw)
+    {
+        var areas = new List<ScreenRect>();
+        var monitors = glfw.GetMonitors(out int count);
+        if (monitors == null || count <= 0) return areas;
+        for (int i = 0; i < count; i++)
+        {
+            if (monitors[i] == null) continue;
+            glfw.GetMonitorWorkarea(monitors[i], out int x, out int y, out int w, out int h);
+            if (w > 0 && h > 0) areas.Add(new ScreenRect(x, y, w, h));
+        }
+
+        return areas;
+    }
+
+    private unsafe void CapturePlacement()
+    {
+        if (_gl is null || _window.Native?.Glfw is not { } native || GlfwWindowing.GetExistingApi(_window) is not { } glfw) return;
+        var state = _window.WindowState;
+        if (state == WindowState.Minimized) return;
+        if (state == WindowState.Maximized)
+        {
+            if (_placement is { IsValid: true } prev)
+                _placement = prev with { IsMaximized = true };
+            return;
+        }
+
+        if (state != WindowState.Normal) return;
+
+        var handle = (Silk.NET.GLFW.WindowHandle*)native;
+        glfw.GetWindowPos(handle, out int x, out int y);
+        glfw.GetFramebufferSize(handle, out int fbW, out int fbH);
+        if (fbW <= 0 || fbH <= 0) return;
+
+        float dpiScale = _contentScale?.Read() ?? _dpiScale;
+        if (dpiScale <= 0f) dpiScale = 1f;
+        int logicalW = Math.Max(1, (int)MathF.Round(fbW / dpiScale));
+        int logicalH = Math.Max(1, (int)MathF.Round(fbH / dpiScale));
+        _placement = new WindowPlacement(x, y, logicalW, logicalH, IsMaximized: false);
+    }
+
     // The dialog belongs to the window (stays on top of it and blocks its input) where the OS supports that.
     private nint OwnerHandle() => _window.Native?.Win32?.Hwnd ?? 0;
 
@@ -303,14 +396,18 @@ public sealed class DesktopPlatform : IPlatform
         _keyboard = _input.Keyboards.Count > 0 ? _input.Keyboards[0] : null;
         ApplyCursor();
 
+        ApplyInitialPlacement();
         SyncSize();
         _window.IsVisible = true;
+        CapturePlacement();
     }
 
     // A restored, uncovered or re-focused window may show stale content, and the scale may have changed.
     private void OnWindowChanged()
     {
-        if (SyncSize() && TryRenderDuringResize()) return;
+        bool resized = SyncSize();
+        CapturePlacement();
+        if (resized && TryRenderDuringResize()) return;
         RequestFrame();
     }
 
@@ -378,6 +475,7 @@ public sealed class DesktopPlatform : IPlatform
 
     private void OnClosing()
     {
+        CapturePlacement();
         _listener!.Close();
         _timers.Clear();
         _surface?.Dispose();
