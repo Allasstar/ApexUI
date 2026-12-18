@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### CurveGraph
+- New `CurveGraph` (`CurveSeries`, `CurvePoint`, `CurveInterpolation`, `CurvePointId`, `CurvePointMove`, `CurveTangentChange`): interactive 2D Bézier and keyframe spline editor with adaptive time/value grids, cached axis labels and curve paths, selectable points with drag-move (axis lock with Shift, cancel on right-click) and marquee selection, draggable incoming/outgoing cubic Bézier tangent handles, top easing preset bar (`Linear`, `Ease In`, `Ease Out`, `Ease In-Out`, `Back`, `Bounce`, `Hold`) and `Fit` view button, playhead scrubbing on the time header, wheel zoom (`Ctrl` X-only, `Shift` Y-only), middle/right-drag panning, double-click point insertion, and zero-allocation redraws.
+- Gallery: the Graphics tab now includes an interactive `CurveGraph` sample.
+- 5 new tests (`CurveGraphTests`).
+
 ### TimelineView
 - New `TimelineView` (`TimelineTrack`, `TimelineKey`, `TimelineKeyId`, `TimelineKeyMove`, `TimelineTimeFormat`, `TimelineKeyShape`): generic dope-sheet timeline with an adaptive frame/second time ruler, interactive playhead scrubbing, work-area highlight, virtualized track rows with collapsible group headers and mute toggles, resizable track label gutter, diamond/square/circle keyframe selection and multi-key drag-move (with right-click cancel), marquee box select, Ctrl+wheel zoom around pointer, middle/right-drag panning, keyboard frame stepping, and zero-allocation redraws.
 - Gallery: the Data tab now includes an interactive `TimelineView` sample.

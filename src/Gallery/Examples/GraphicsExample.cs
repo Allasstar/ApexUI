@@ -1,8 +1,8 @@
 namespace ApexUI.Gallery.Examples;
 
 /// Demonstrates graphics & creative-tool widgets: Viewport (pan/zoom + hairline grid + hosted widgets),
-/// ColorSwatch, ColorPicker (with eyedropper and swatch rows), GradientBar, DirectionPicker,
-/// and Image (raster, SVG, pixel art, 9-slice, and system file drop).
+/// CurveGraph (interactive 2D Bezier spline editor), ColorSwatch, ColorPicker (with eyedropper and swatch rows),
+/// GradientBar, DirectionPicker, and Image (raster, SVG, pixel art, 9-slice, and system file drop).
 public class GraphicsExample : Widget
 {
     private static readonly Rect ViewportContentArea = new(0f, 0f, 260f, 300f);
@@ -36,6 +36,12 @@ public class GraphicsExample : Widget
                 // ── Viewport ──────────────────────────────────────────────────
                 new Label { Text = "Viewport — Pan & Zoom Canvas", Bold = true, Role = TextRole.Heading },
                 MakeCard(BuildViewportSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── CurveGraph ────────────────────────────────────────────────
+                new Label { Text = "CurveGraph — Easing & Keyframe Splines", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildCurveGraphSection()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
@@ -157,6 +163,148 @@ public class GraphicsExample : Widget
                 ViewportContentArea.Right + 8f, ViewportContentArea.Bottom + 8f));
             return builder.Detach();
         }
+    }
+
+    // ── CurveGraph ────────────────────────────────────────────────────────────
+
+    private static Widget BuildCurveGraphSection()
+    {
+        var pointsA = new List<CurvePoint>
+        {
+            new(0f, 10f, CurveInterpolation.EaseInOut, 0.42f, 0f, 0.58f, 1f),
+            new(20f, 85f, CurveInterpolation.CubicBezier, 0.25f, 0.9f, 0.75f, 0.1f),
+            new(45f, 35f, CurveInterpolation.Back, 0.34f, 1.56f, 0.64f, 1f),
+            new(60f, 95f, CurveInterpolation.Linear),
+        };
+        var pointsB = new List<CurvePoint>
+        {
+            new(0f, 60f, CurveInterpolation.Bounce),
+            new(30f, 15f, CurveInterpolation.Hold),
+            new(50f, 70f, CurveInterpolation.Linear),
+        };
+
+        var series = new List<CurveSeries>
+        {
+            new() { Id = 1, Label = "Position X", Color = new SKColor(0x60, 0xA5, 0xFA), Points = pointsA },
+            new() { Id = 2, Label = "Scale Y", Color = new SKColor(0x34, 0xD3, 0x99), Points = pointsB },
+        };
+
+        var status = new Label
+        {
+            Text = "Select a point to show tangent handles. Drag points or handles, click presets, wheel to zoom, right/middle-drag to pan.",
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+            WordWrap = true,
+        };
+
+        var graph = new CurveGraph
+        {
+            Height = 240f,
+            MinTime = 0f,
+            MaxTime = 60f,
+        };
+        graph.SetSeries(series);
+        graph.FitView();
+        graph.SelectPoint(new CurvePointId(1, 0));
+
+        List<CurvePoint>? PointsFor(int seriesId) => seriesId == 1 ? pointsA : seriesId == 2 ? pointsB : null;
+
+        graph.PointsMoved += moves =>
+        {
+            foreach (CurvePointMove m in moves)
+            {
+                List<CurvePoint>? list = PointsFor(m.SeriesId);
+                if (list is null || m.PointIndex < 0 || m.PointIndex >= list.Count) continue;
+                list[m.PointIndex] = list[m.PointIndex] with { Time = m.ToTime, Value = m.ToValue };
+                list.Sort((a, b) => a.Time.CompareTo(b.Time));
+            }
+
+            graph.SetSeries(series);
+            status.Text = $"Moved {moves.Count} point(s)";
+        };
+
+        graph.TangentChanged += change =>
+        {
+            List<CurvePoint>? list = PointsFor(change.SeriesId);
+            if (list is null || change.LeftPointIndex < 0 || change.LeftPointIndex + 1 >= list.Count) return;
+            list[change.LeftPointIndex] = list[change.LeftPointIndex] with
+            {
+                Interpolation = CurveInterpolation.CubicBezier,
+                HandleOutX = change.HandleOutX,
+                HandleOutY = change.HandleOutY,
+            };
+            list[change.LeftPointIndex + 1] = list[change.LeftPointIndex + 1] with
+            {
+                HandleInX = change.HandleInX,
+                HandleInY = change.HandleInY,
+            };
+            graph.SetSeries(series);
+            status.Text = $"Tangent ({change.HandleOutX:0.00}, {change.HandleOutY:0.00}) -> ({change.HandleInX:0.00}, {change.HandleInY:0.00})";
+        };
+
+        graph.PresetSelected += interp =>
+        {
+            (float outX, float outY, float inX, float inY) = CurvePoint.PresetHandles(interp);
+            foreach (CurvePointId id in graph.SelectedPoints)
+            {
+                List<CurvePoint>? list = PointsFor(id.SeriesId);
+                if (list is null || id.PointIndex < 0 || id.PointIndex >= list.Count) continue;
+                list[id.PointIndex] = list[id.PointIndex] with
+                {
+                    Interpolation = interp,
+                    HandleOutX = outX,
+                    HandleOutY = outY,
+                };
+                if (id.PointIndex + 1 < list.Count)
+                {
+                    list[id.PointIndex + 1] = list[id.PointIndex + 1] with { HandleInX = inX, HandleInY = inY };
+                }
+            }
+
+            graph.SetSeries(series);
+            status.Text = $"Applied preset: {interp}";
+        };
+
+        graph.PointAddRequested += (seriesId, time, value) =>
+        {
+            List<CurvePoint>? list = PointsFor(seriesId);
+            if (list is null) return;
+            list.Add(new CurvePoint(time, value, CurveInterpolation.EaseInOut));
+            list.Sort((a, b) => a.Time.CompareTo(b.Time));
+            graph.SetSeries(series);
+            status.Text = $"Added point at t={time:0.#}, v={value:0.#}";
+        };
+
+        graph.DeleteSelectedRequested += () =>
+        {
+            var bySeries = new Dictionary<int, List<int>>();
+            foreach (CurvePointId id in graph.SelectedPoints)
+            {
+                if (!bySeries.TryGetValue(id.SeriesId, out List<int>? idx)) bySeries[id.SeriesId] = idx = [];
+                idx.Add(id.PointIndex);
+            }
+
+            foreach ((int sid, List<int> indices) in bySeries)
+            {
+                List<CurvePoint>? list = PointsFor(sid);
+                if (list is null) continue;
+                indices.Sort();
+                for (int i = indices.Count - 1; i >= 0; i--)
+                {
+                    if (list.Count <= 2) break;
+                    list.RemoveAt(indices[i]);
+                }
+            }
+
+            graph.ClearSelection();
+            graph.SetSeries(series);
+            status.Text = "Deleted selected point(s)";
+        };
+
+        return new Column(
+            status,
+            graph
+        ).WithSpacing(8f);
     }
 
     // ── ColorSwatch & ColorPicker ─────────────────────────────────────────────
