@@ -1,7 +1,7 @@
 namespace ApexUI.Gallery.Examples;
 
 /// Demonstrates data-driven views: VirtualList (2,000 rows & live ObservableList), ListView (selection, reorder,
-/// inline EditableLabel), TreeView (expand, multi-select, drag-drop), ReorderList and FoldList.
+/// inline EditableLabel), TreeView (expand, multi-select, drag-drop), ReorderList, FoldList and TimelineView.
 public class DataExample : Widget
 {
     public DataExample()
@@ -41,7 +41,13 @@ public class DataExample : Widget
 
                 // ── ObservableList → VirtualList live binding ─────────────────
                 new Label { Text = "ObservableList — Live VirtualList", Bold = true, Role = TextRole.Heading },
-                MakeCard(BuildLiveVirtualList())
+                MakeCard(BuildLiveVirtualList()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── TimelineView ──────────────────────────────────────────────
+                new Label { Text = "TimelineView", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildTimelineView())
 
             ).WithSpacing(16f),
             new Thickness(24f)
@@ -336,6 +342,96 @@ public class DataExample : Widget
     }
 
     private static string Count(int n) => $"{n} item{(n == 1 ? "" : "s")}";
+
+    // ── TimelineView ──────────────────────────────────────────────────────────
+
+    private static Widget BuildTimelineView()
+    {
+        var tracks = new List<TimelineTrack>
+        {
+            new()
+            {
+                Id = 1,
+                Label = "Transform",
+                IsGroupHeader = true,
+                Keyframes = [new(0), new(15), new(30), new(48)],
+            },
+            new()
+            {
+                Id = 2,
+                Label = "Position X",
+                Indent = 1,
+                AccentColor = SKColor.FromHex("#3B82F6"),
+                Keyframes = [new(0), new(15, TimelineKeyShape.Circle), new(48)],
+            },
+            new()
+            {
+                Id = 3,
+                Label = "Rotation",
+                Indent = 1,
+                AccentColor = SKColor.FromHex("#10B981"),
+                Keyframes = [new(0), new(30, TimelineKeyShape.Circle), new(48)],
+            },
+            new()
+            {
+                Id = 4,
+                Label = "Opacity",
+                Indent = 1,
+                AccentColor = SKColor.FromHex("#F59E0B"),
+                Keyframes = [new(0, TimelineKeyShape.Square), new(24, TimelineKeyShape.Square)],
+            },
+        };
+
+        var status = new Label { Text = "Frame 0 · Scrub ruler, marquee or drag keyframes, Ctrl+wheel to zoom", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var timeline = new TimelineView
+        {
+            Height = 160f,
+            TotalFrames = 60,
+            Fps = 24f,
+            WorkStartFrame = 0,
+            WorkEndFrame = 48,
+        };
+        timeline.SetTracks(tracks);
+        timeline.CurrentFrameChanged += f => status.Text = $"Frame {f:0.#} ({f / timeline.Fps:0.00}s)";
+        timeline.KeyframesMoved += moves =>
+        {
+            foreach (TimelineKeyMove move in moves)
+            {
+                TimelineTrack? track = tracks.Find(t => t.Id == move.TrackId);
+                if (track is null) continue;
+                var next = new List<TimelineKey>(track.Keyframes);
+                int idx = next.FindIndex(k => k.Frame == move.FromFrame);
+                if (idx >= 0)
+                {
+                    TimelineKey moved = next[idx] with { Frame = move.ToFrame };
+                    next.RemoveAt(idx);
+                    int conflict = next.FindIndex(k => k.Frame == move.ToFrame);
+                    if (conflict >= 0) next[conflict] = moved;
+                    else next.Add(moved);
+                    next.Sort((a, b) => a.Frame.CompareTo(b.Frame));
+                    track.Keyframes = next;
+                }
+            }
+
+            timeline.SetTracks(tracks);
+            status.Text = $"Moved {moves.Count} keyframe{(moves.Count == 1 ? "" : "s")}";
+        };
+
+        var formatToggle = new ToggleGroup<TimelineTimeFormat>()
+            .AddOption(TimelineTimeFormat.Frames, "Frames")
+            .AddOption(TimelineTimeFormat.Seconds, "Seconds")
+            .WithSelected(TimelineTimeFormat.Frames)
+            .OnChange(fmt => timeline.TimeFormat = fmt);
+
+        return new Column(
+            new Row(
+                new Label { Text = "Scrub the ruler, drag diamond keyframes, box-select on the grid, Ctrl+wheel to zoom, right/middle-drag to pan.", Role = TextRole.Small, WordWrap = true, Grow = 1f, ColorSource = t => t.OnSurfaceMuted },
+                formatToggle
+            ).WithSpacing(8f),
+            timeline,
+            status
+        ).WithSpacing(8f);
+    }
 
     private static Widget MakeCard(Widget content)
         => new PaddingBox(content, 16f)

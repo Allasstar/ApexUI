@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### TimelineView
+- New `TimelineView` (`TimelineTrack`, `TimelineKey`, `TimelineKeyId`, `TimelineKeyMove`, `TimelineTimeFormat`, `TimelineKeyShape`): generic dope-sheet timeline with an adaptive frame/second time ruler, interactive playhead scrubbing, work-area highlight, virtualized track rows with collapsible group headers and mute toggles, resizable track label gutter, diamond/square/circle keyframe selection and multi-key drag-move (with right-click cancel), marquee box select, Ctrl+wheel zoom around pointer, middle/right-drag panning, keyboard frame stepping, and zero-allocation redraws.
+- Gallery: the Data tab now includes an interactive `TimelineView` sample.
+- 7 new tests (`TimelineViewTests`).
+
 ### Desktop window placement and `SplitPanel.DragEnded`
 - `ApexUI.Desktop`: added `WindowPlacement(X, Y, Width, Height, IsMaximized)`, `DesktopPlatform.WithPlacement(WindowPlacement)` (restores position, logical size, and maximized state when visible on a connected monitor's work area), and `DesktopPlatform.Placement` (tracks the last normal bounds and maximized state, readable after `Run` returns).
 - `SplitPanel`: added `DragEnded` event so apps can persist split sizes once per drag instead of every frame.
