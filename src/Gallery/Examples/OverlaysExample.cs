@@ -100,6 +100,24 @@ public class OverlaysExample : Widget
         var topToast    = new Toast { Placement = ToastPlacement.Top, EdgeOffset = 8f };
         int toastCount  = 0;
 
+        // ── CommandPalette ────────────────────────────────────────────────────
+        var paletteResult = new Label { Text = "CommandPalette: (none run yet)", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var palette = new CommandPalette
+        {
+            Placeholder = "Search actions…",
+            ToggleGesture = KeyGesture.Parse("Mod+K"),
+        };
+        palette.SetItems([
+            new CommandPaletteItem { Id = "file.new",       Category = "File", Title = "New Document",         Shortcut = "Ctrl+N",       Keywords = "create blank", Execute = () => paletteResult.Text = "Ran: New Document" },
+            new CommandPaletteItem { Id = "file.open",      Category = "File", Title = "Open File…",           Shortcut = "Ctrl+O",       Keywords = "load",         Execute = () => paletteResult.Text = "Ran: Open File" },
+            new CommandPaletteItem { Id = "file.save",      Category = "File", Title = "Save Document",        Shortcut = "Ctrl+S",       Keywords = "write",        Execute = () => paletteResult.Text = "Ran: Save Document" },
+            new CommandPaletteItem { Id = "edit.undo",      Category = "Edit", Title = "Undo",                 Shortcut = "Ctrl+Z",       Keywords = "revert",       Execute = () => paletteResult.Text = "Ran: Undo" },
+            new CommandPaletteItem { Id = "edit.redo",      Category = "Edit", Title = "Redo",                 Shortcut = "Ctrl+Shift+Z", Keywords = "repeat",       Execute = () => paletteResult.Text = "Ran: Redo" },
+            new CommandPaletteItem { Id = "view.wireframe", Category = "View", Title = "Toggle Wireframe Mode", Shortcut = "Ctrl+Y",      Keywords = "outline lines", Execute = () => paletteResult.Text = "Ran: Toggle Wireframe Mode" },
+            new CommandPaletteItem { Id = "view.grid",      Category = "View", Title = "Toggle Pixel Grid",    Shortcut = "Ctrl+Alt+G",   Keywords = "snap zoom",    Execute = () => paletteResult.Text = "Ran: Toggle Pixel Grid" },
+            new CommandPaletteItem { Id = "view.zoomFit",   Category = "View", Title = "Zoom to Fit",          Shortcut = "Shift+1",      Keywords = "frame all",    Execute = () => paletteResult.Text = "Ran: Zoom to Fit" },
+        ]);
+
         // ── Raw Overlays ──────────────────────────────────────────────────────
         var modalOverlay = new Overlay
         {
@@ -176,6 +194,18 @@ public class OverlaysExample : Widget
                         new Button("Show top toast",    () => topToast.Show(Host!, $"Message {++toastCount}")).WithVariant(ButtonVariant.Secondary)
                     ).WithSpacing(8f)
                 ).WithSpacing(10f)),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── CommandPalette ────────────────────────────────────────────
+                new Label { Text = "CommandPalette", Bold = true, Role = TextRole.Heading },
+                MakeCard(new Column(
+                    new Label { Text = "Modal command launcher with fuzzy subsequence matching, highlight spans, keyboard navigation, and MRU boosting:" },
+                    new Row(
+                        new Button("Open Command Palette").OnPress(() => palette.Open(Host!))
+                    ).WithSpacing(8f),
+                    paletteResult
+                ).WithSpacing(8f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 

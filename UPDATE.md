@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### CommandPalette
+- New `CommandPalette` (`CommandPaletteItem`, `CommandPaletteMatcher`, `MatchBits`): modal searchable command launcher overlay with zero-allocation fuzzy subsequence matching (prefix, word-boundary, camelCase, and multi-token scoring), highlighted matched character spans, category pill and shortcut badge columns, keyboard navigation (`Up`/`Down`/`PageUp`/`PageDown`/`Enter`/`Escape` + optional `ToggleGesture`), virtualized scrollable results, `CanExecute` filtering, and MRU recency boosting.
+- Gallery: the Overlays tab now includes an interactive `CommandPalette` sample.
+- 6 new tests (`CommandPaletteTests`).
+
 ### CurveGraph
 - New `CurveGraph` (`CurveSeries`, `CurvePoint`, `CurveInterpolation`, `CurvePointId`, `CurvePointMove`, `CurveTangentChange`): interactive 2D Bézier and keyframe spline editor with adaptive time/value grids, cached axis labels and curve paths, selectable points with drag-move (axis lock with Shift, cancel on right-click) and marquee selection, draggable incoming/outgoing cubic Bézier tangent handles, top easing preset bar (`Linear`, `Ease In`, `Ease Out`, `Ease In-Out`, `Back`, `Bounce`, `Hold`) and `Fit` view button, playhead scrubbing on the time header, wheel zoom (`Ctrl` X-only, `Shift` Y-only), middle/right-drag panning, double-click point insertion, and zero-allocation redraws.
 - Gallery: the Graphics tab now includes an interactive `CurveGraph` sample.
