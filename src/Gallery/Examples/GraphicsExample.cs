@@ -39,6 +39,12 @@ public class GraphicsExample : Widget
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
+                // ── Ruler ─────────────────────────────────────────────────────
+                new Label { Text = "Ruler — Synced Coordinate Strips & Drag-Out", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildRulerSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
                 // ── CurveGraph ────────────────────────────────────────────────
                 new Label { Text = "CurveGraph — Easing & Keyframe Splines", Bold = true, Role = TextRole.Heading },
                 MakeCard(BuildCurveGraphSection()),
@@ -567,4 +573,153 @@ public class GraphicsExample : Widget
             BackgroundSource = t => t.Surface,
             CornerRadius     = 8f,
         };
+
+    // ── Ruler ─────────────────────────────────────────────────────────────────
+
+    private static Widget BuildRulerSection()
+    {
+        var status = new Label
+        {
+            Text = "Pan or zoom the viewport to sync both rulers. Drag out from either ruler strip to place a guide.",
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+            WordWrap = true,
+        };
+
+        var topRuler = new Ruler(Orientation.Horizontal) { Grow = 1f };
+        var leftRuler = new Ruler(Orientation.Vertical) { VAlign = VAlign.Stretch };
+        var view = new RulerDemoViewport
+        {
+            Grow = 1f,
+            Height = 200f,
+            BackgroundSource = t => t.Background,
+            PanButtons = PointerButtons.Left | PointerButtons.Middle | PointerButtons.Right,
+        };
+        view.WithZoomRange(0.25f, 8f);
+        view.Fit(new Rect(0f, 0f, 300f, 160f), 20f);
+        topRuler.SetHighlightRange(40f, 220f);
+        leftRuler.SetHighlightRange(20f, 140f);
+
+        void SyncRulers()
+        {
+            topRuler.SyncView(view.PanX, view.Zoom);
+            leftRuler.SyncView(view.PanY, view.Zoom);
+        }
+
+        view.ViewChanged += SyncRulers;
+        view.PointerMoved += e =>
+        {
+            var (cx, cy) = view.ViewToContent(e.X, e.Y);
+            topRuler.CursorPosition = cx;
+            leftRuler.CursorPosition = cy;
+        };
+        view.PointerExited += _ =>
+        {
+            topRuler.CursorPosition = null;
+            leftRuler.CursorPosition = null;
+        };
+        SyncRulers();
+
+        topRuler.DragOutMoved += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (_, cy) = view.ViewToContent(lx, ly);
+            status.Text = e.IsInsideRuler ? "Drag down into the canvas to place a horizontal guide" : $"Placing horizontal guide at Y = {cy:0.#}";
+        };
+        topRuler.DragOutCompleted += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (_, cy) = view.ViewToContent(lx, ly);
+            if (!e.IsInsideRuler && view.LayoutBounds.Contains(lx, ly))
+            {
+                view.HorizontalGuides.Add(cy);
+                view.Invalidate();
+                status.Text = $"Placed horizontal guide at Y = {cy:0.#}";
+            }
+        };
+        leftRuler.DragOutMoved += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (cx, _) = view.ViewToContent(lx, ly);
+            status.Text = e.IsInsideRuler ? "Drag right into the canvas to place a vertical guide" : $"Placing vertical guide at X = {cx:0.#}";
+        };
+        leftRuler.DragOutCompleted += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (cx, _) = view.ViewToContent(lx, ly);
+            if (!e.IsInsideRuler && view.LayoutBounds.Contains(lx, ly))
+            {
+                view.VerticalGuides.Add(cx);
+                view.Invalidate();
+                status.Text = $"Placed vertical guide at X = {cx:0.#}";
+            }
+        };
+
+        var unitToggle = new ToggleGroup<string>()
+            .AddOption("px", "px")
+            .AddOption("%", "%")
+            .WithSelected("px")
+            .OnChange(u =>
+            {
+                if (u == "%")
+                {
+                    topRuler.SetUnitTransform(100f / 300f, 0f, "%");
+                    leftRuler.SetUnitTransform(100f / 160f, 0f, "%");
+                }
+                else
+                {
+                    topRuler.SetUnitTransform(1f, 0f, "");
+                    leftRuler.SetUnitTransform(1f, 0f, "");
+                }
+            });
+
+        var corner = new Label
+        {
+            Text = "0,0",
+            Role = TextRole.Small,
+            FontSize = 9f,
+            TextAlign = SKTextAlign.Center,
+            Width = Ruler.DefaultThickness,
+            Height = Ruler.DefaultThickness,
+            BackgroundSource = t => t.Surface,
+            ColorSource = t => t.OnSurfaceMuted,
+        };
+
+        var frame = new Column(
+            new Row(corner, topRuler),
+            new Row(leftRuler, view) { Grow = 1f }
+        );
+
+        return new Column(
+            status,
+            new Row(
+                unitToggle,
+                new Button("Clear guides", () =>
+                {
+                    view.HorizontalGuides.Clear();
+                    view.VerticalGuides.Clear();
+                    view.Invalidate();
+                    status.Text = "Cleared guides";
+                }).WithVariant(ButtonVariant.Secondary)
+            ).WithSpacing(10f),
+            frame
+        ).WithSpacing(10f);
+    }
+
+    private sealed class RulerDemoViewport : Viewport
+    {
+        public List<float> HorizontalGuides { get; } = [80f];
+        public List<float> VerticalGuides { get; } = [150f];
+
+        protected override void DrawContent(DrawContext ctx)
+        {
+            ctx.FillRoundRect(new Rect(40f, 20f, 180f, 120f), 6f, ctx.Theme.Primary.WithAlpha(0.18f));
+            ctx.StrokeRoundRect(new Rect(40f, 20f, 180f, 120f), 6f, ctx.Theme.Primary, 1.5f / Zoom);
+            SKColor guideColor = new(0x06, 0xB6, 0xD4);
+            foreach (float y in HorizontalGuides)
+                ctx.DrawLine(-10_000f, y, 10_000f, y, guideColor, 0f, SKStrokeCap.Butt);
+            foreach (float x in VerticalGuides)
+                ctx.DrawLine(x, -10_000f, x, 10_000f, guideColor, 0f, SKStrokeCap.Butt);
+        }
+    }
 }

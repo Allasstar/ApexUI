@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Ruler
+- New `Ruler` (`RulerDragEvent`): horizontal or vertical coordinate strip synchronized to `(Origin, Scale)` with adaptive `1, 2, 5 × 10^n` major/minor tick stepping, optional unit conversion (`UnitScale`, `UnitOffset`, `UnitSuffix`), selection range highlight, pointer cursor indicator tick, drag-out gesture events (`DragOutStarted`, `DragOutMoved`, `DragOutCompleted`, `DragOutCancelled` with right-click cancel), and zero-allocation cached-blob redraws.
+- Gallery: the Graphics tab now includes an interactive `Ruler` sample synced to a `Viewport`.
+- 6 new tests (`RulerTests`).
+
 ### CommandPalette
 - New `CommandPalette` (`CommandPaletteItem`, `CommandPaletteMatcher`, `MatchBits`): modal searchable command launcher overlay with zero-allocation fuzzy subsequence matching (prefix, word-boundary, camelCase, and multi-token scoring), highlighted matched character spans, category pill and shortcut badge columns, keyboard navigation (`Up`/`Down`/`PageUp`/`PageDown`/`Enter`/`Escape` + optional `ToggleGesture`), virtualized scrollable results, `CanExecute` filtering, and MRU recency boosting.
 - Gallery: the Overlays tab now includes an interactive `CommandPalette` sample.
