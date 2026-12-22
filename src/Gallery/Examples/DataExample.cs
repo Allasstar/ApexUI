@@ -47,7 +47,13 @@ public class DataExample : Widget
 
                 // ── TimelineView ──────────────────────────────────────────────
                 new Label { Text = "TimelineView", Bold = true, Role = TextRole.Heading },
-                MakeCard(BuildTimelineView())
+                MakeCard(BuildTimelineView()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── HistoryList ───────────────────────────────────────────────
+                new Label { Text = "HistoryList", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildHistoryList())
 
             ).WithSpacing(16f),
             new Thickness(24f)
@@ -429,6 +435,62 @@ public class DataExample : Widget
                 formatToggle
             ).WithSpacing(8f),
             timeline,
+            status
+        ).WithSpacing(8f);
+    }
+
+    // ── HistoryList ───────────────────────────────────────────────────────────
+
+    private static Widget BuildHistoryList()
+    {
+        var steps = new List<HistoryListItem>
+        {
+            new("Initial State", "10:00:00", Badge: "Saved", IsPinned: true),
+            new("Add Rectangle", "10:00:14"),
+            new("Move Selection", "10:00:29"),
+            new("Adjust Fill Color", "10:01:05"),
+            new("Apply Blur Effect", "10:01:22"),
+        };
+        int current = 3;
+        int nextStep = 6;
+
+        var status = new Label { Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var history = new HistoryList { Height = 170f };
+
+        void Sync()
+        {
+            history.SetItems(steps, current);
+            status.Text = $"Step {current + 1} of {steps.Count}: {steps[current].Label}" +
+                (current < steps.Count - 1 ? $" ({steps.Count - 1 - current} redo available)" : "");
+        }
+
+        history.OnItemActivated(index =>
+        {
+            current = index;
+            Sync();
+        });
+        Sync();
+
+        return new Column(
+            new Label { Text = "Click any step (or use Up/Down/Home/End) to jump through past and future states.", Role = TextRole.Small, WordWrap = true, ColorSource = t => t.OnSurfaceMuted },
+            new Row(
+                new Button("Undo").WithVariant(ButtonVariant.Secondary).OnPress(() =>
+                {
+                    if (current > 0) { current--; Sync(); }
+                }),
+                new Button("Redo").WithVariant(ButtonVariant.Secondary).OnPress(() =>
+                {
+                    if (current < steps.Count - 1) { current++; Sync(); }
+                }),
+                new Button("Commit Step").OnPress(() =>
+                {
+                    if (current < steps.Count - 1) steps.RemoveRange(current + 1, steps.Count - current - 1);
+                    steps.Add(new HistoryListItem($"Edit Action #{nextStep++}", $"10:{nextStep:D2}:00"));
+                    current = steps.Count - 1;
+                    Sync();
+                })
+            ).WithSpacing(8f),
+            history,
             status
         ).WithSpacing(8f);
     }

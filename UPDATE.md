@@ -4,6 +4,11 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### HistoryList
+- New `HistoryList` (`HistoryListItem`): virtualized chronological history timeline widget with a vertical node rail distinguishing past, current (accented & bold), future/redo (dimmed & hollow node), and pinned/saved states, right-aligned metadata subtitles and pill badges, automatic ellipsis truncation, mouse/keyboard (`Up`/`Down`/`Home`/`End`/`PageUp`/`PageDown`) step activation, scrollbar thumb dragging, and zero-allocation cached-blob redraws.
+- Gallery: the Data tab now includes an interactive `HistoryList` sample.
+- 5 new tests (`HistoryListTests`).
+
 ### Ruler
 - New `Ruler` (`RulerDragEvent`): horizontal or vertical coordinate strip synchronized to `(Origin, Scale)` with adaptive `1, 2, 5 × 10^n` major/minor tick stepping, optional unit conversion (`UnitScale`, `UnitOffset`, `UnitSuffix`), selection range highlight, pointer cursor indicator tick, drag-out gesture events (`DragOutStarted`, `DragOutMoved`, `DragOutCompleted`, `DragOutCancelled` with right-click cancel), and zero-allocation cached-blob redraws.
 - Gallery: the Graphics tab now includes an interactive `Ruler` sample synced to a `Viewport`.
