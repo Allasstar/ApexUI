@@ -1,7 +1,8 @@
 namespace ApexUI.Gallery.Examples;
 
 /// Demonstrates graphics & creative-tool widgets: Viewport (pan/zoom + hairline grid + hosted widgets),
-/// CurveGraph (interactive 2D Bezier spline editor), ColorSwatch, ColorPicker (with eyedropper and swatch rows),
+/// CurveGraph (interactive 2D Bezier spline editor), NodeGraph (pan/zoom visual node graph),
+/// ColorSwatch, ColorPicker (with eyedropper and swatch rows),
 /// GradientBar, DirectionPicker, and Image (raster, SVG, pixel art, 9-slice, and system file drop).
 public class GraphicsExample : Widget
 {
@@ -48,6 +49,12 @@ public class GraphicsExample : Widget
                 // ── CurveGraph ────────────────────────────────────────────────
                 new Label { Text = "CurveGraph — Easing & Keyframe Splines", Bold = true, Role = TextRole.Heading },
                 MakeCard(BuildCurveGraphSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── NodeGraph ─────────────────────────────────────────────────
+                new Label { Text = "NodeGraph — Interactive Node & Wire Canvas", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildNodeGraphSection()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
@@ -308,6 +315,175 @@ public class GraphicsExample : Widget
         };
 
         return new Column(
+            status,
+            graph
+        ).WithSpacing(8f);
+    }
+
+    // ── NodeGraph ─────────────────────────────────────────────────────────────
+
+    private static Widget BuildNodeGraphSection()
+    {
+        var scalarColor = new SKColor(0x60, 0xA5, 0xFA);
+        var vecColor = new SKColor(0xA7, 0x8B, 0xFA);
+        var colorSocket = new SKColor(0xFB, 0xBF, 0x24);
+        var streamColor = new SKColor(0x34, 0xD3, 0x99);
+
+        var nodes = new List<GraphNodeView>
+        {
+            new()
+            {
+                Id = 1,
+                Title = "Coordinates",
+                HeaderColor = new SKColor(0x2B, 0x5B, 0x84),
+                X = 24f,
+                Y = 44f,
+                Width = 152f,
+                Outputs =
+                [
+                    new("uv", "UV", GraphPortDirection.Output, vecColor, "vec2", GraphPortShape.Diamond),
+                    new("t", "Time", GraphPortDirection.Output, scalarColor, "float"),
+                ],
+            },
+            new()
+            {
+                Id = 2,
+                Title = "Pattern",
+                HeaderColor = new SKColor(0x2E, 0x6B, 0x53),
+                X = 224f,
+                Y = 30f,
+                Width = 164f,
+                Inputs =
+                [
+                    new("uv", "UV", GraphPortDirection.Input, vecColor, "vec2", GraphPortShape.Diamond),
+                    new("scale", "Scale", GraphPortDirection.Input, scalarColor, "float"),
+                ],
+                Outputs =
+                [
+                    new("val", "Value", GraphPortDirection.Output, scalarColor, "float"),
+                ],
+            },
+            new()
+            {
+                Id = 3,
+                Title = "Palette Ramp",
+                HeaderColor = new SKColor(0x7C, 0x52, 0x22),
+                X = 436f,
+                Y = 30f,
+                Width = 168f,
+                BodyHeight = 20f,
+                Inputs =
+                [
+                    new("fac", "Factor", GraphPortDirection.Input, scalarColor, "float"),
+                ],
+                Outputs =
+                [
+                    new("col", "Color", GraphPortDirection.Output, colorSocket, "color", GraphPortShape.Square),
+                ],
+            },
+            new()
+            {
+                Id = 4,
+                Title = "Output",
+                HeaderColor = new SKColor(0x7A, 0x2E, 0x3A),
+                X = 650f,
+                Y = 48f,
+                Width = 148f,
+                Inputs =
+                [
+                    new("col", "Color", GraphPortDirection.Input, colorSocket, "color", GraphPortShape.Square),
+                    new("alpha", "Alpha", GraphPortDirection.Input, streamColor, "float"),
+                ],
+            },
+        };
+
+        var links = new List<GraphLinkView>
+        {
+            new(1, 1, "uv", 2, "uv"),
+            new(2, 2, "val", 3, "fac"),
+            new(3, 3, "col", 4, "col"),
+        };
+        int nextLinkId = 4;
+
+        var frames = new List<GraphFrameView>
+        {
+            new()
+            {
+                Id = 1,
+                Title = "Generator",
+                X = 8f,
+                Y = 4f,
+                Width = 398f,
+                Height = 162f,
+                Color = new SKColor(0x38, 0x98, 0xEC),
+            },
+        };
+
+        var status = new Label
+        {
+            Text = "Drag nodes, drag sockets to connect, Alt+drag to cut wires, wheel to zoom, right/middle-drag to pan, F to fit.",
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+            WordWrap = true,
+        };
+
+        var graph = new NodeGraph
+        {
+            Height = 240f,
+            DrawNodeBody = (ctx, node, body) =>
+            {
+                if (node.Id != 3) return;
+                ctx.FillRoundRect(body, 4f, new SKColor(0x3B, 0x82, 0xF6));
+                var rightHalf = new Rect(body.X + body.Width * 0.5f, body.Y, body.Width * 0.5f, body.Height);
+                ctx.FillRoundRect(rightHalf, 4f, new SKColor(0xF5, 0x9E, 0x0B));
+                ctx.StrokeRoundRect(body, 4f, ctx.Theme.BorderSubtle, 1f);
+            },
+        };
+        graph.SetGraph(nodes, links, frames);
+
+        graph.NodesMoved += moves =>
+        {
+            status.Text = $"Moved {moves.Count} node(s)";
+        };
+
+        graph.LinkRequested += req =>
+        {
+            for (int i = links.Count - 1; i >= 0; i--)
+            {
+                if (links[i].ToNodeId == req.ToNodeId && links[i].ToPort == req.ToPort)
+                    links.RemoveAt(i);
+            }
+
+            links.Add(new GraphLinkView(nextLinkId++, req.FromNodeId, req.FromPort, req.ToNodeId, req.ToPort));
+            graph.SetGraph(nodes, links, frames);
+            status.Text = $"Connected {req.FromNodeId}.{req.FromPort} -> {req.ToNodeId}.{req.ToPort}";
+        };
+
+        graph.LinksCutRequested += cutIds =>
+        {
+            var cut = new HashSet<int>(cutIds);
+            links.RemoveAll(l => cut.Contains(l.Id));
+            graph.SetGraph(nodes, links, frames);
+            status.Text = $"Cut {cut.Count} link(s)";
+        };
+
+        graph.DeleteSelectedRequested += () =>
+        {
+            if (graph.SelectedLinkId is { } lid)
+            {
+                links.RemoveAll(l => l.Id == lid);
+                graph.ClearSelection();
+                graph.SetGraph(nodes, links, frames);
+                status.Text = $"Deleted link #{lid}";
+            }
+        };
+
+        var fitBtn = new Button("Fit All", () => graph.FitAll());
+        var snapToggle = new Checkbox(isChecked: false, label: "Snap");
+        snapToggle.CheckedChanged += v => graph.SnapToGrid = v;
+
+        return new Column(
+            new Row(fitBtn, snapToggle).WithSpacing(8f),
             status,
             graph
         ).WithSpacing(8f);
