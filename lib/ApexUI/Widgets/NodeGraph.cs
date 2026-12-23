@@ -13,14 +13,24 @@ public sealed class NodeGraph : Widget
     private const float NodePadBottom = 8f;
     private const float NodePadTop = 6f;
     private const float HeaderChevronPad = 14f;
-    private const float FrameTitleHeight = 24f;
+    private const float FrameTitleHeight = 22f;
+    private const float FrameBorderHit = 5f;
+    private const float FrameResizeGrip = 14f;
+    private const float FrameMinWidth = 160f;
+    private const float FrameMinHeight = 100f;
+    private const float FrameAutoPadX = 24f;
+    private const float FrameAutoPadTop = 42f;
+    private const float FrameAutoPadBottom = 24f;
     private const int BezierHitSamples = 16;
+    private const string PinIconSvg = "M12 17v5 M9 3h6l-1 6 3 3H7l3-3z";
+    private static readonly string[] SmallCounts = BuildSmallCounts();
 
     private enum DragMode
     {
         None,
         Pan,
         Nodes,
+        FrameResize,
         Wire,
         Marquee,
         Knife,
@@ -30,14 +40,21 @@ public sealed class NodeGraph : Widget
     private readonly List<GraphLinkView> _links = [];
     private readonly List<GraphFrameView> _frames = [];
     private readonly Dictionary<int, int> _nodeIndexById = [];
+    private readonly Dictionary<int, int> _frameIndexById = [];
     private readonly HashSet<int> _selectedNodes = [];
+    private readonly HashSet<int> _selectedFrames = [];
     private readonly HashSet<int> _marqueeBase = [];
+    private readonly HashSet<int> _dragMovingNodeIds = [];
+    private readonly HashSet<int> _dragMovingFrameIds = [];
+    private readonly List<(int FrameId, List<int> MemberIds)> _dragAutoResizeFrames = [];
     private readonly List<int> _selectedOrder = [];
-    private readonly List<(int NodeId, float FromX, float FromY)> _dragInitialPositions = [];
+    private readonly List<(int Id, bool IsFrame, float FromX, float FromY)> _dragInitialPositions = [];
     private readonly List<GraphNodeMove> _dragMoves = [];
     private readonly List<int> _cutLinkIds = [];
     private readonly HashSet<int> _cutLinkSet = [];
     private readonly List<SKPath> _cachedLinkPaths = [];
+    private SKPoint[] _gridPoints = [];
+    private SKPaint? _gridDotPaint;
 
     private float _panX;
     private float _panY;
@@ -63,10 +80,18 @@ public sealed class NodeGraph : Widget
     private bool _spacePanned;
     private bool _swallowingRightUp;
     private SKPath? _unitDiamond;
+    private SKPath? _pinIcon;
 
     private int? _selectedLinkId;
     private int? _hoverNodeId;
+    private int? _hoverFrameId;
+    private bool _hoverFrameResize;
     private int? _hoverLinkId;
+    private int _resizingFrameId;
+    private float _resizeStartW;
+    private float _resizeStartH;
+    private float _resizeCurrentW;
+    private float _resizeCurrentH;
     private GraphPortRef? _hoverPort;
     private GraphPortRef? _wireStartPort;
     private GraphPortRef? _wireSnapPort;
@@ -141,6 +166,8 @@ public sealed class NodeGraph : Widget
 
     public IReadOnlyCollection<int> SelectedNodes => _selectedNodes;
 
+    public IReadOnlyCollection<int> SelectedFrames => _selectedFrames;
+
     public int? SelectedLinkId => _selectedLinkId;
 
     public event Action? SelectionChanged;
@@ -148,6 +175,10 @@ public sealed class NodeGraph : Widget
     public event Action? ViewChanged;
 
     public event Action<IReadOnlyList<GraphNodeMove>>? NodesMoved;
+
+    public event Action<GraphFrameResize>? FrameResized;
+
+    public event Action? GroupInFrameRequested;
 
     public event Action<GraphLinkRequest>? LinkRequested;
 
@@ -192,10 +223,15 @@ public sealed class NodeGraph : Widget
             _links.Add(links[i]);
 
         _frames.Clear();
+        _frameIndexById.Clear();
         if (frames is not null)
         {
             for (int i = 0; i < frames.Count; i++)
-                _frames.Add(frames[i]);
+            {
+                GraphFrameView f = frames[i];
+                _frameIndexById[f.Id] = _frames.Count;
+                _frames.Add(f);
+            }
         }
 
         PruneSelection();
@@ -204,21 +240,57 @@ public sealed class NodeGraph : Widget
 
     public bool IsNodeSelected(int nodeId) => _selectedNodes.Contains(nodeId);
 
+    public bool IsFrameSelected(int frameId) => _selectedFrames.Contains(frameId);
+
     public void SelectNode(int nodeId, bool additive = false)
     {
-        if (!_nodeIndexById.ContainsKey(nodeId)) return;
+        if (!_nodeIndexById.ContainsKey(nodeId))
+        {
+            if (_frameIndexById.ContainsKey(nodeId)) SelectFrame(nodeId, additive);
+            return;
+        }
+
         bool changed = false;
         if (!additive)
         {
-            if (_selectedNodes.Count != 1 || !_selectedNodes.Contains(nodeId) || _selectedLinkId is not null)
+            if (_selectedNodes.Count != 1 || !_selectedNodes.Contains(nodeId) || _selectedFrames.Count > 0 || _selectedLinkId is not null)
             {
                 _selectedNodes.Clear();
+                _selectedFrames.Clear();
                 _selectedNodes.Add(nodeId);
                 _selectedLinkId = null;
                 changed = true;
             }
         }
         else if (_selectedNodes.Add(nodeId))
+        {
+            _selectedLinkId = null;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            SelectionChanged?.Invoke();
+            Invalidate();
+        }
+    }
+
+    public void SelectFrame(int frameId, bool additive = false)
+    {
+        if (!_frameIndexById.ContainsKey(frameId)) return;
+        bool changed = false;
+        if (!additive)
+        {
+            if (_selectedFrames.Count != 1 || !_selectedFrames.Contains(frameId) || _selectedNodes.Count > 0 || _selectedLinkId is not null)
+            {
+                _selectedNodes.Clear();
+                _selectedFrames.Clear();
+                _selectedFrames.Add(frameId);
+                _selectedLinkId = null;
+                changed = true;
+            }
+        }
+        else if (_selectedFrames.Add(frameId))
         {
             _selectedLinkId = null;
             changed = true;
@@ -239,7 +311,7 @@ public sealed class NodeGraph : Widget
             if (_nodeIndexById.ContainsKey(id)) _selectedOrder.Add(id);
         }
 
-        bool changed = _selectedLinkId is not null || _selectedNodes.Count != _selectedOrder.Count;
+        bool changed = _selectedLinkId is not null || _selectedFrames.Count > 0 || _selectedNodes.Count != _selectedOrder.Count;
         if (!changed)
         {
             for (int i = 0; i < _selectedOrder.Count; i++)
@@ -254,6 +326,7 @@ public sealed class NodeGraph : Widget
 
         if (!changed) return;
         _selectedNodes.Clear();
+        _selectedFrames.Clear();
         for (int i = 0; i < _selectedOrder.Count; i++) _selectedNodes.Add(_selectedOrder[i]);
         _selectedLinkId = null;
         SelectionChanged?.Invoke();
@@ -262,8 +335,9 @@ public sealed class NodeGraph : Widget
 
     public void ClearSelection()
     {
-        if (_selectedNodes.Count == 0 && _selectedLinkId is null) return;
+        if (_selectedNodes.Count == 0 && _selectedFrames.Count == 0 && _selectedLinkId is null) return;
         _selectedNodes.Clear();
+        _selectedFrames.Clear();
         _selectedLinkId = null;
         SelectionChanged?.Invoke();
         Invalidate();
@@ -293,7 +367,7 @@ public sealed class NodeGraph : Widget
 
     public void FitAll(float padding = 36f)
     {
-        if (_nodes.Count == 0)
+        if (_nodes.Count == 0 && _frames.Count == 0)
         {
             ResetView();
             return;
@@ -311,6 +385,15 @@ public sealed class NodeGraph : Widget
             if (r.Y < minY) minY = r.Y;
             if (r.Right > maxX) maxX = r.Right;
             if (r.Bottom > maxY) maxY = r.Bottom;
+        }
+
+        for (int i = 0; i < _frames.Count; i++)
+        {
+            GraphFrameView f = _frames[i];
+            if (f.X < minX) minX = f.X;
+            if (f.Y < minY) minY = f.Y;
+            if (f.X + f.Width > maxX) maxX = f.X + f.Width;
+            if (f.Y + f.Height > maxY) maxY = f.Y + f.Height;
         }
 
         FrameBounds(minX, minY, maxX, maxY, padding);
@@ -377,6 +460,10 @@ public sealed class NodeGraph : Widget
         DisposeCachedPaths();
         _unitDiamond?.Dispose();
         _unitDiamond = null;
+        _pinIcon?.Dispose();
+        _pinIcon = null;
+        _gridDotPaint?.Dispose();
+        _gridDotPaint = null;
         base.OnDetached();
     }
 
@@ -450,9 +537,12 @@ public sealed class NodeGraph : Widget
 
         float startX = MathF.Floor(minGx / spacing) * spacing;
         float startY = MathF.Floor(minGy / spacing) * spacing;
-        float dotRadius = Math.Clamp(1.1f * MathF.Sqrt(_zoom), 0.75f, 1.75f);
-        SKPaint dotPaint = ctx.FillPaint(theme.NodeGridDot);
+        int cols = Math.Max(0, (int)MathF.Floor((maxGx - startX) / spacing) + 2);
+        int rows = Math.Max(0, (int)MathF.Floor((maxGy - startY) / spacing) + 2);
+        int maxPoints = cols * rows;
+        if (maxPoints <= 0) return;
 
+        int count = 0;
         for (float gy = startY; gy <= maxGy + spacing * 0.5f; gy += spacing)
         {
             float sy = bounds.Y + _panY + gy * _zoom;
@@ -462,9 +552,32 @@ public sealed class NodeGraph : Widget
             {
                 float sx = bounds.X + _panX + gx * _zoom;
                 if (sx < bounds.X - 2f || sx > bounds.Right + 2f) continue;
-                ctx.Canvas.DrawCircle(sx, sy, dotRadius, dotPaint);
+                count++;
             }
         }
+
+        if (count == 0) return;
+        if (_gridPoints.Length != count) _gridPoints = new SKPoint[count];
+
+        int idx = 0;
+        for (float gy = startY; gy <= maxGy + spacing * 0.5f; gy += spacing)
+        {
+            float sy = bounds.Y + _panY + gy * _zoom;
+            if (sy < bounds.Y - 2f || sy > bounds.Bottom + 2f) continue;
+
+            for (float gx = startX; gx <= maxGx + spacing * 0.5f; gx += spacing)
+            {
+                float sx = bounds.X + _panX + gx * _zoom;
+                if (sx < bounds.X - 2f || sx > bounds.Right + 2f) continue;
+                _gridPoints[idx++] = new SKPoint(sx, sy);
+            }
+        }
+
+        float dotDiameter = Math.Clamp(2.2f * MathF.Sqrt(_zoom), 1.5f, 3.5f);
+        _gridDotPaint ??= new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round };
+        _gridDotPaint.Color = theme.NodeGridDot;
+        _gridDotPaint.StrokeWidth = dotDiameter;
+        ctx.Canvas.DrawPoints(SKPointMode.Points, _gridPoints, _gridDotPaint);
     }
 
     private void DrawFrames(DrawContext ctx, Theme theme, Rect visibleGraph)
@@ -472,16 +585,42 @@ public sealed class NodeGraph : Widget
         for (int i = 0; i < _frames.Count; i++)
         {
             GraphFrameView frame = _frames[i];
-            var r = new Rect(frame.X, frame.Y, frame.Width, frame.Height);
+            Rect r = EffectiveFrameRect(frame);
             if (!RectsOverlap(r, visibleGraph)) continue;
 
+            bool selected = _selectedFrames.Contains(frame.Id);
+            bool hovered = _hoverFrameId == frame.Id;
             SKColor accent = frame.Color == SKColor.Empty ? theme.Border : frame.Color;
-            ctx.FillRoundRect(r, theme.CornerRadiusControl, accent.WithAlpha(24));
-            ctx.StrokeRoundRect(r, theme.CornerRadiusControl, accent.WithAlpha(110), 1f);
+
+            ctx.FillRoundRect(r, theme.CornerRadiusControl, accent.WithAlpha(selected ? (byte)36 : (byte)22));
+
+            var headerRect = new Rect(r.X, r.Y, r.Width, MathF.Min(FrameTitleHeight, r.Height));
+            using (ctx.PushClip(r, theme.CornerRadiusControl))
+            {
+                ctx.FillRect(headerRect, accent.WithAlpha(selected ? (byte)76 : hovered ? (byte)56 : (byte)42));
+                ctx.DrawLine(r.X, headerRect.Bottom, r.Right, headerRect.Bottom, accent.WithAlpha(90), 1f, SKStrokeCap.Butt);
+            }
+
             if (!string.IsNullOrEmpty(frame.Title))
             {
-                var titleRect = new Rect(r.X + 10f, r.Y + 2f, MathF.Max(0f, r.Width - 20f), FrameTitleHeight);
-                ctx.DrawText(frame.Title, titleRect, accent.WithAlpha(210), theme.FontSizeSmall, bold: true);
+                var titleRect = new Rect(r.X + 10f, r.Y + 1f, MathF.Max(0f, r.Width - 20f), FrameTitleHeight - 2f);
+                using (ctx.PushClip(titleRect))
+                {
+                    ctx.DrawText(frame.Title, titleRect, selected ? theme.OnSurface : accent.WithAlpha(235), theme.FontSizeSmall, bold: true);
+                }
+            }
+
+            SKColor border = selected ? theme.Primary : hovered ? accent.WithAlpha(210) : accent.WithAlpha(120);
+            ctx.StrokeRoundRect(r, theme.CornerRadiusControl, border, selected ? 2f : 1f);
+
+            // Bottom-right resize grip indicator when hovered or selected.
+            if (selected || hovered)
+            {
+                SKColor gripColor = (hovered && _hoverFrameResize) || (_dragMode == DragMode.FrameResize && _resizingFrameId == frame.Id)
+                    ? theme.Primary
+                    : accent.WithAlpha(185);
+                ctx.DrawLine(r.Right - 11f, r.Bottom - 3f, r.Right - 3f, r.Bottom - 11f, gripColor, 1.4f);
+                ctx.DrawLine(r.Right - 6f, r.Bottom - 3f, r.Right - 3f, r.Bottom - 6f, gripColor, 1.4f);
             }
         }
     }
@@ -604,7 +743,16 @@ public sealed class NodeGraph : Widget
         float chevY = rect.Y + headerH * 0.5f;
         ctx.DrawChevron(chevX, chevY, 3.5f, pointUp: node.IsCollapsed, headerTextColor.WithAlpha(200), 1.4f);
 
-        var titleRect = new Rect(rect.X + HeaderChevronPad + 6f, rect.Y, MathF.Max(0f, rect.Width - HeaderChevronPad - 14f), headerH);
+        int pinnedCount = CountPinnedPorts(node);
+        bool hasPinBadge = node.IsPinned || pinnedCount > 0;
+        float rightReserve = 8f;
+        if (hasPinBadge)
+        {
+            float badgeW = DrawHeaderPinBadge(ctx, theme, node, rect, headerH, headerTextColor, pinnedCount);
+            rightReserve = badgeW + 10f;
+        }
+
+        var titleRect = new Rect(rect.X + HeaderChevronPad + 6f, rect.Y, MathF.Max(0f, rect.Width - HeaderChevronPad - 6f - rightReserve), headerH);
         using (ctx.PushClip(titleRect))
         {
             ctx.DrawText(node.Title, titleRect, headerTextColor, theme.FontSizeSmall, bold: true);
@@ -654,13 +802,8 @@ public sealed class NodeGraph : Widget
             GraphPortView p = node.Inputs[i];
             float cy = baseY + i * rowH + rowH * 0.5f;
             var pref = new GraphPortRef(node.Id, p.Name, GraphPortDirection.Input);
-            DrawPortSocket(ctx, theme, rect.X, cy, r, p, pref);
-
-            var labelRect = new Rect(rect.X + r + 7f, cy - rowH * 0.5f, MathF.Max(0f, halfW - r - 6f), rowH);
-            using (ctx.PushClip(labelRect))
-            {
-                ctx.DrawText(p.Label, labelRect, node.IsMuted ? theme.OnSurfaceMuted : theme.OnSurface, theme.FontSizeSmall);
-            }
+            DrawPortSocket(ctx, theme, rect.X, cy, r, p, pref, showPinRing: true);
+            DrawPortLabel(ctx, theme, node, rect, p, isInput: true, hasOpposite: i < node.Outputs.Count, cy, rowH, r, halfW);
         }
 
         for (int i = 0; i < node.Outputs.Count; i++)
@@ -668,14 +811,59 @@ public sealed class NodeGraph : Widget
             GraphPortView p = node.Outputs[i];
             float cy = baseY + i * rowH + rowH * 0.5f;
             var pref = new GraphPortRef(node.Id, p.Name, GraphPortDirection.Output);
-            DrawPortSocket(ctx, theme, rect.Right, cy, r, p, pref);
-
-            var labelRect = new Rect(rect.X + halfW, cy - rowH * 0.5f, MathF.Max(0f, halfW - r - 7f), rowH);
-            using (ctx.PushClip(labelRect))
-            {
-                ctx.DrawText(p.Label, labelRect, node.IsMuted ? theme.OnSurfaceMuted : theme.OnSurface, theme.FontSizeSmall, align: SKTextAlign.Right);
-            }
+            DrawPortSocket(ctx, theme, rect.Right, cy, r, p, pref, showPinRing: true);
+            DrawPortLabel(ctx, theme, node, rect, p, isInput: false, hasOpposite: i < node.Inputs.Count, cy, rowH, r, halfW);
         }
+    }
+
+    private void DrawPortLabel(
+        DrawContext ctx,
+        Theme theme,
+        GraphNodeView node,
+        Rect rect,
+        GraphPortView port,
+        bool isInput,
+        bool hasOpposite,
+        float cy,
+        float rowH,
+        float r,
+        float halfW)
+    {
+        SKColor textColor = node.IsMuted ? theme.OnSurfaceMuted : theme.OnSurface;
+        SKTextAlign align = isInput ? SKTextAlign.Left : SKTextAlign.Right;
+
+        if (!port.IsPinned)
+        {
+            Rect labelRect = isInput
+                ? new Rect(rect.X + r + 7f, cy - rowH * 0.5f, MathF.Max(0f, halfW - r - 6f), rowH)
+                : new Rect(rect.X + halfW, cy - rowH * 0.5f, MathF.Max(0f, halfW - r - 7f), rowH);
+            using (ctx.PushClip(labelRect))
+                ctx.DrawText(port.Label, labelRect, textColor, theme.FontSizeSmall, align: align);
+            return;
+        }
+
+        const float pinSize = 10f;
+        const float pinGap = 4f;
+        float availW = hasOpposite
+            ? MathF.Max(0f, halfW - r - (isInput ? 6f : 7f))
+            : MathF.Max(0f, rect.Width - r - 15f);
+        float maxTextW = MathF.Max(0f, availW - pinSize - pinGap - 5f);
+        float textW = MathF.Min(ctx.MeasureText(port.Label, theme.FontSizeSmall), maxTextW);
+        float pillH = MathF.Max(0f, rowH - 4f);
+        float pillW = MathF.Min(availW + 3.5f, 3.5f + textW + pinGap + pinSize + 4.5f);
+        SKColor pillBg = theme.Primary.WithAlpha(node.IsMuted ? (byte)20 : (byte)34);
+        SKColor pinCol = node.IsMuted ? theme.Primary.WithAlpha(140) : theme.Primary;
+
+        float pillX = isInput ? rect.X + r + 3.5f : rect.Right - r - 3.5f - pillW;
+        ctx.FillRoundRect(new Rect(pillX, cy - pillH * 0.5f, MathF.Max(0f, pillW), pillH), 4f, pillBg);
+
+        float textLeft = isInput ? rect.X + r + 7f : rect.Right - r - 7f - maxTextW;
+        var pinnedLabelRect = new Rect(textLeft, cy - rowH * 0.5f, maxTextW, rowH);
+        using (ctx.PushClip(pinnedLabelRect))
+            ctx.DrawText(port.Label, pinnedLabelRect, textColor, theme.FontSizeSmall, align: align);
+
+        float pinX = isInput ? rect.X + r + 7f + textW + pinGap : rect.Right - r - 7f - textW - pinGap - pinSize;
+        DrawPinIcon(ctx, pinX, cy - pinSize * 0.5f, pinSize, pinCol, 2.2f);
     }
 
     private void DrawCollapsedPortStubs(DrawContext ctx, Theme theme, GraphNodeView node, Rect rect)
@@ -685,13 +873,13 @@ public sealed class NodeGraph : Widget
         if (node.Inputs.Count > 0)
         {
             GraphPortView first = node.Inputs[0];
-            DrawPortSocket(ctx, theme, rect.X, cy, r, first, new GraphPortRef(node.Id, first.Name, GraphPortDirection.Input));
+            DrawPortSocket(ctx, theme, rect.X, cy, r, first, new GraphPortRef(node.Id, first.Name, GraphPortDirection.Input), showPinRing: false);
         }
 
         if (node.Outputs.Count > 0)
         {
             GraphPortView first = node.Outputs[0];
-            DrawPortSocket(ctx, theme, rect.Right, cy, r, first, new GraphPortRef(node.Id, first.Name, GraphPortDirection.Output));
+            DrawPortSocket(ctx, theme, rect.Right, cy, r, first, new GraphPortRef(node.Id, first.Name, GraphPortDirection.Output), showPinRing: false);
         }
     }
 
@@ -702,7 +890,8 @@ public sealed class NodeGraph : Widget
         float cy,
         float radius,
         GraphPortView port,
-        GraphPortRef portRef)
+        GraphPortRef portRef,
+        bool showPinRing)
     {
         bool hovered = _hoverPort == portRef || _wireSnapPort == portRef;
         bool draggingWire = _dragMode == DragMode.Wire && _wireStartPort is not null;
@@ -723,20 +912,130 @@ public sealed class NodeGraph : Widget
         }
         else if (port.Shape == GraphPortShape.Diamond)
         {
-            _unitDiamond ??= CreateUnitDiamond();
-            float s = drawR * 1.15f;
-            var m = new SKMatrix(s, 0f, cx, 0f, s, cy, 0f, 0f, 1f);
-            ctx.Canvas.Save();
-            ctx.Canvas.Concat(in m);
-            ctx.FillPath(_unitDiamond, fill);
-            ctx.StrokePath(_unitDiamond, stroke, 1.4f / s);
-            ctx.Canvas.Restore();
+            DrawDiamond(ctx, cx, cy, drawR * 1.15f, fill, stroke, 1.4f);
         }
         else
         {
             ctx.FillCircle(cx, cy, drawR, fill);
             ctx.StrokeCircle(cx, cy, drawR, stroke, 1.4f);
         }
+
+        if (showPinRing && port.IsPinned)
+        {
+            SKColor pinRing = compatible ? theme.Primary.WithAlpha(210) : theme.Primary.WithAlpha(75);
+            float ringR = drawR + 2.2f;
+            if (port.Shape == GraphPortShape.Square)
+            {
+                var ringSq = new Rect(cx - ringR, cy - ringR, ringR * 2f, ringR * 2f);
+                ctx.StrokeRoundRect(ringSq, 3f, pinRing, 1.3f);
+            }
+            else if (port.Shape == GraphPortShape.Diamond)
+            {
+                DrawDiamond(ctx, cx, cy, ringR * 1.15f, SKColor.Empty, pinRing, 1.3f);
+            }
+            else
+            {
+                ctx.StrokeCircle(cx, cy, ringR, pinRing, 1.3f);
+            }
+        }
+    }
+
+    private void DrawDiamond(DrawContext ctx, float cx, float cy, float scale, SKColor fill, SKColor stroke, float strokeWidth)
+    {
+        _unitDiamond ??= CreateUnitDiamond();
+        var m = new SKMatrix(scale, 0f, cx, 0f, scale, cy, 0f, 0f, 1f);
+        ctx.Canvas.Save();
+        ctx.Canvas.Concat(in m);
+        if (fill != SKColor.Empty) ctx.FillPath(_unitDiamond, fill);
+        ctx.StrokePath(_unitDiamond, stroke, strokeWidth / scale);
+        ctx.Canvas.Restore();
+    }
+
+    private float DrawHeaderPinBadge(
+        DrawContext ctx,
+        Theme theme,
+        GraphNodeView node,
+        Rect rect,
+        float headerH,
+        SKColor headerTextColor,
+        int pinnedCount)
+    {
+        float badgeH = MathF.Min(headerH - 8f, 16f);
+        const float iconSize = 10.5f;
+        string? countLabel = pinnedCount > 1 ? FormatCount(pinnedCount) : null;
+        float countFontSize = MathF.Max(9f, theme.FontSizeSmall - 2f);
+        float countW = countLabel is not null ? ctx.MeasureText(countLabel, countFontSize, bold: true) : 0f;
+        float badgeW = countLabel is not null ? 4f + iconSize + 2.5f + countW + 5f : 18f;
+        var badgeRect = new Rect(rect.Right - 6f - badgeW, rect.Y + (headerH - badgeH) * 0.5f, badgeW, badgeH);
+
+        SKColor badgeBg;
+        SKColor badgeFg;
+        if (node.HeaderColor == SKColor.Empty)
+        {
+            badgeBg = theme.Primary.WithAlpha(node.IsMuted ? (byte)22 : (byte)36);
+            badgeFg = node.IsMuted ? theme.Primary.WithAlpha(150) : theme.Primary;
+        }
+        else
+        {
+            badgeBg = headerTextColor.Red > 128
+                ? new SKColor(0, 0, 0, node.IsMuted ? (byte)38 : (byte)64)
+                : new SKColor(0, 0, 0, node.IsMuted ? (byte)18 : (byte)28);
+            badgeFg = headerTextColor;
+        }
+
+        ctx.FillRoundRect(badgeRect, badgeH * 0.5f, badgeBg);
+        if (countLabel is not null)
+        {
+            DrawPinIcon(ctx, badgeRect.X + 4f, badgeRect.CenterY - iconSize * 0.5f, iconSize, badgeFg, 2.2f);
+            var countRect = new Rect(badgeRect.X + 4f + iconSize + 2.5f, badgeRect.Y, countW + 1f, badgeRect.Height);
+            ctx.DrawText(countLabel, countRect, badgeFg, countFontSize, bold: true);
+        }
+        else
+        {
+            DrawPinIcon(ctx, badgeRect.CenterX - iconSize * 0.5f, badgeRect.CenterY - iconSize * 0.5f, iconSize, badgeFg, 2.2f);
+        }
+
+        return badgeW;
+    }
+
+    private void DrawPinIcon(DrawContext ctx, float x, float y, float size, SKColor color, float strokeWidth)
+    {
+        _pinIcon ??= SKPath.ParseSvgPathData(PinIconSvg);
+        if (_pinIcon is null) return;
+        ctx.Canvas.Save();
+        ctx.Canvas.Translate(x, y);
+        ctx.Canvas.Scale(size / 24f);
+        ctx.StrokePath(_pinIcon, color, strokeWidth, SKStrokeCap.Round, SKStrokeJoin.Round);
+        ctx.Canvas.Restore();
+    }
+
+    private static int CountPinnedPorts(GraphNodeView node)
+    {
+        int count = 0;
+        for (int i = 0; i < node.Inputs.Count; i++)
+        {
+            if (node.Inputs[i].IsPinned) count++;
+        }
+
+        for (int i = 0; i < node.Outputs.Count; i++)
+        {
+            if (node.Outputs[i].IsPinned) count++;
+        }
+
+        return count;
+    }
+
+    private static string FormatCount(int count) =>
+        (uint)count < (uint)SmallCounts.Length
+            ? SmallCounts[count]
+            : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string[] BuildSmallCounts()
+    {
+        var arr = new string[65];
+        for (int i = 0; i < arr.Length; i++)
+            arr[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return arr;
     }
 
     private void DrawKnifeLine(DrawContext ctx, Theme theme)
@@ -846,16 +1145,17 @@ public sealed class NodeGraph : Widget
                 SelectionChanged?.Invoke();
                 Invalidate();
             }
-            else if (!_selectedNodes.Contains(id))
+            else if (!_selectedNodes.Contains(id) || _selectedFrames.Count > 0)
             {
                 _selectedNodes.Clear();
+                _selectedFrames.Clear();
                 _selectedNodes.Add(id);
                 _selectedLinkId = null;
                 SelectionChanged?.Invoke();
                 Invalidate();
             }
 
-            BeginNodeDrag(e.X, e.Y);
+            BeginNodeDrag(e.X, e.Y, moveFrameChildren: false);
             e.Handled = true;
             return;
         }
@@ -863,9 +1163,10 @@ public sealed class NodeGraph : Widget
         // 3. Wire hit test.
         if (HitTestLink(gx, gy, out int hitLinkId))
         {
-            if (_selectedLinkId != hitLinkId || _selectedNodes.Count > 0)
+            if (_selectedLinkId != hitLinkId || _selectedNodes.Count > 0 || _selectedFrames.Count > 0)
             {
                 _selectedNodes.Clear();
+                _selectedFrames.Clear();
                 _selectedLinkId = hitLinkId;
                 SelectionChanged?.Invoke();
                 Invalidate();
@@ -875,15 +1176,68 @@ public sealed class NodeGraph : Widget
             return;
         }
 
-        // 4. Empty canvas marquee select.
+        // 4. Frame group header / border / resize grip hit test.
+        if (HitTestFrame(gx, gy, out GraphFrameView? hitFrame, out bool onResizeGrip))
+        {
+            int fid = hitFrame!.Id;
+            if (onResizeGrip)
+            {
+                if (!_selectedFrames.Contains(fid) || _selectedNodes.Count > 0)
+                {
+                    _selectedNodes.Clear();
+                    _selectedFrames.Clear();
+                    _selectedFrames.Add(fid);
+                    _selectedLinkId = null;
+                    SelectionChanged?.Invoke();
+                }
+
+                BeginFrameResize(hitFrame, e.X, e.Y);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Ctrl)
+            {
+                if (!_selectedFrames.Add(fid)) _selectedFrames.Remove(fid);
+                _selectedLinkId = null;
+                SelectionChanged?.Invoke();
+                Invalidate();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Shift)
+            {
+                _selectedFrames.Add(fid);
+                _selectedLinkId = null;
+                SelectionChanged?.Invoke();
+                Invalidate();
+            }
+            else if (!_selectedFrames.Contains(fid) || _selectedNodes.Count > 0)
+            {
+                _selectedNodes.Clear();
+                _selectedFrames.Clear();
+                _selectedFrames.Add(fid);
+                _selectedLinkId = null;
+                SelectionChanged?.Invoke();
+                Invalidate();
+            }
+
+            BeginNodeDrag(e.X, e.Y, moveFrameChildren: !e.Alt);
+            e.Handled = true;
+            return;
+        }
+
+        // 5. Empty canvas marquee select.
         _marqueeBase.Clear();
         if (e.Shift)
         {
             foreach (int id in _selectedNodes) _marqueeBase.Add(id);
         }
-        else if (_selectedNodes.Count > 0 || _selectedLinkId is not null)
+        else if (_selectedNodes.Count > 0 || _selectedFrames.Count > 0 || _selectedLinkId is not null)
         {
             _selectedNodes.Clear();
+            _selectedFrames.Clear();
             _selectedLinkId = null;
             SelectionChanged?.Invoke();
         }
@@ -941,6 +1295,31 @@ public sealed class NodeGraph : Widget
                 {
                     _dragDeltaGraphX = dx;
                     _dragDeltaGraphY = dy;
+                    Invalidate();
+                }
+
+                e.Handled = true;
+                return;
+            }
+
+            case DragMode.FrameResize:
+            {
+                float invZoom = 1f / MathF.Max(_zoom, 1e-4f);
+                float dx = (e.X - _dragStartScreenX) * invZoom;
+                float dy = (e.Y - _dragStartScreenY) * invZoom;
+                float nextW = MathF.Max(FrameMinWidth, _resizeStartW + dx);
+                float nextH = MathF.Max(FrameMinHeight, _resizeStartH + dy);
+                bool snap = SnapToGrid ^ e.Shift;
+                if (snap && GridSnapStep > 0.5f)
+                {
+                    nextW = MathF.Max(FrameMinWidth, MathF.Round(nextW / GridSnapStep) * GridSnapStep);
+                    nextH = MathF.Max(FrameMinHeight, MathF.Round(nextH / GridSnapStep) * GridSnapStep);
+                }
+
+                if (MathF.Abs(nextW - _resizeCurrentW) > 1e-3f || MathF.Abs(nextH - _resizeCurrentH) > 1e-3f)
+                {
+                    _resizeCurrentW = nextW;
+                    _resizeCurrentH = nextH;
                     Invalidate();
                 }
 
@@ -1018,6 +1397,11 @@ public sealed class NodeGraph : Widget
                         if (!_selectedNodes.Contains(hitNode!.Id)) SelectNode(hitNode.Id);
                         NodeContextMenuRequested?.Invoke(hitNode.Id, e.WindowX, e.WindowY);
                     }
+                    else if (HitTestFrame(gx, gy, out GraphFrameView? hitFrame, out _))
+                    {
+                        if (!_selectedFrames.Contains(hitFrame!.Id)) SelectFrame(hitFrame.Id);
+                        NodeContextMenuRequested?.Invoke(hitFrame.Id, e.WindowX, e.WindowY);
+                    }
                     else
                     {
                         CanvasContextMenuRequested?.Invoke(gx, gy, e.WindowX, e.WindowY);
@@ -1027,6 +1411,10 @@ public sealed class NodeGraph : Widget
 
             case DragMode.Nodes:
                 CommitNodeDrag();
+                break;
+
+            case DragMode.FrameResize:
+                CommitFrameResize();
                 break;
 
             case DragMode.Wire:
@@ -1055,11 +1443,14 @@ public sealed class NodeGraph : Widget
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
-        if (_dragMode == DragMode.None && (_hoverNodeId is not null || _hoverLinkId is not null || _hoverPort is not null))
+        if (_dragMode == DragMode.None && (_hoverNodeId is not null || _hoverFrameId is not null || _hoverLinkId is not null || _hoverPort is not null))
         {
             _hoverNodeId = null;
+            _hoverFrameId = null;
+            _hoverFrameResize = false;
             _hoverLinkId = null;
             _hoverPort = null;
+            Cursor = CursorShape.Arrow;
             Invalidate();
         }
     }
@@ -1106,7 +1497,7 @@ public sealed class NodeGraph : Widget
                 return;
             }
 
-            if (_selectedNodes.Count > 0 || _selectedLinkId is not null)
+            if (_selectedNodes.Count > 0 || _selectedFrames.Count > 0 || _selectedLinkId is not null)
             {
                 ClearSelection();
                 e.Handled = true;
@@ -1117,7 +1508,7 @@ public sealed class NodeGraph : Widget
 
         if (e.Key is Key.Delete or Key.Backspace)
         {
-            if (_selectedNodes.Count > 0 || _selectedLinkId is not null)
+            if (_selectedNodes.Count > 0 || _selectedFrames.Count > 0 || _selectedLinkId is not null)
             {
                 DeleteSelectedRequested?.Invoke();
                 e.Handled = true;
@@ -1156,6 +1547,13 @@ public sealed class NodeGraph : Widget
         if (primary && e.Key == Key.D && _selectedNodes.Count > 0)
         {
             DuplicateRequested?.Invoke();
+            e.Handled = true;
+            return;
+        }
+
+        if (primary && e.Key == Key.G && _selectedNodes.Count > 0 && GroupInFrameRequested is not null)
+        {
+            GroupInFrameRequested.Invoke();
             e.Handled = true;
             return;
         }
@@ -1225,17 +1623,63 @@ public sealed class NodeGraph : Widget
         Invalidate();
     }
 
-    private void BeginNodeDrag(float screenX, float screenY)
+    private void BeginNodeDrag(float screenX, float screenY, bool moveFrameChildren = true)
     {
         _dragInitialPositions.Clear();
+        _dragMovingNodeIds.Clear();
+        _dragMovingFrameIds.Clear();
+
+        for (int i = 0; i < _frames.Count; i++)
+        {
+            GraphFrameView f = _frames[i];
+            if (!_selectedFrames.Contains(f.Id)) continue;
+            if (_dragMovingFrameIds.Add(f.Id))
+                _dragInitialPositions.Add((f.Id, true, f.X, f.Y));
+
+            if (!moveFrameChildren) continue;
+            var frameRect = new Rect(f.X, f.Y, f.Width, f.Height);
+            for (int n = 0; n < _nodes.Count; n++)
+            {
+                GraphNodeView child = _nodes[n];
+                Rect nr = NodeRect(child);
+                if (frameRect.Contains(nr.CenterX, nr.CenterY) && _dragMovingNodeIds.Add(child.Id))
+                    _dragInitialPositions.Add((child.Id, false, child.X, child.Y));
+            }
+        }
+
         for (int i = 0; i < _nodes.Count; i++)
         {
             GraphNodeView n = _nodes[i];
-            if (_selectedNodes.Contains(n.Id))
-                _dragInitialPositions.Add((n.Id, n.X, n.Y));
+            if (_selectedNodes.Contains(n.Id) && _dragMovingNodeIds.Add(n.Id))
+                _dragInitialPositions.Add((n.Id, false, n.X, n.Y));
         }
 
         if (_dragInitialPositions.Count == 0) return;
+
+        _dragAutoResizeFrames.Clear();
+        if (_dragMovingFrameIds.Count == 0 && _dragMovingNodeIds.Count > 0)
+        {
+            for (int i = 0; i < _frames.Count; i++)
+            {
+                GraphFrameView f = _frames[i];
+                if (!f.AutoResize) continue;
+                var frameRect = new Rect(f.X, f.Y, f.Width, f.Height);
+                List<int>? members = null;
+                bool hasMovedMember = false;
+                for (int n = 0; n < _nodes.Count; n++)
+                {
+                    GraphNodeView child = _nodes[n];
+                    Rect nr = NodeRect(child);
+                    if (!frameRect.Contains(nr.CenterX, nr.CenterY)) continue;
+                    members ??= [];
+                    members.Add(child.Id);
+                    if (_dragMovingNodeIds.Contains(child.Id)) hasMovedMember = true;
+                }
+
+                if (hasMovedMember && members is not null)
+                    _dragAutoResizeFrames.Add((f.Id, members));
+            }
+        }
 
         _dragMode = DragMode.Nodes;
         _dragStartScreenX = screenX;
@@ -1243,6 +1687,36 @@ public sealed class NodeGraph : Widget
         _dragDeltaGraphX = 0f;
         _dragDeltaGraphY = 0f;
         CapturePointer();
+    }
+
+    private void BeginFrameResize(GraphFrameView frame, float screenX, float screenY)
+    {
+        _dragMode = DragMode.FrameResize;
+        _resizingFrameId = frame.Id;
+        _resizeStartW = frame.Width;
+        _resizeStartH = frame.Height;
+        _resizeCurrentW = frame.Width;
+        _resizeCurrentH = frame.Height;
+        _dragStartScreenX = screenX;
+        _dragStartScreenY = screenY;
+        CapturePointer();
+    }
+
+    private void CommitFrameResize()
+    {
+        int fid = _resizingFrameId;
+        float w = _resizeCurrentW;
+        float h = _resizeCurrentH;
+        _resizingFrameId = 0;
+
+        if (!_frameIndexById.TryGetValue(fid, out int idx)) return;
+        GraphFrameView frame = _frames[idx];
+        if (MathF.Abs(w - frame.Width) < 0.5f && MathF.Abs(h - frame.Height) < 0.5f) return;
+
+        frame.Width = w;
+        frame.Height = h;
+        FrameResized?.Invoke(new GraphFrameResize(fid, frame.X, frame.Y, w, h));
+        Invalidate();
     }
 
     private void CommitNodeDrag()
@@ -1255,16 +1729,27 @@ public sealed class NodeGraph : Widget
         if (MathF.Abs(dx) < 0.25f && MathF.Abs(dy) < 0.25f)
         {
             _dragInitialPositions.Clear();
+            _dragMovingNodeIds.Clear();
+            _dragMovingFrameIds.Clear();
+            _dragAutoResizeFrames.Clear();
             return;
         }
 
         _dragMoves.Clear();
         for (int i = 0; i < _dragInitialPositions.Count; i++)
         {
-            (int id, float fx, float fy) = _dragInitialPositions[i];
+            (int id, bool isFrame, float fx, float fy) = _dragInitialPositions[i];
             float tx = fx + dx;
             float ty = fy + dy;
-            if (_nodeIndexById.TryGetValue(id, out int idx))
+            if (isFrame)
+            {
+                if (_frameIndexById.TryGetValue(id, out int fidx))
+                {
+                    _frames[fidx].X = tx;
+                    _frames[fidx].Y = ty;
+                }
+            }
+            else if (_nodeIndexById.TryGetValue(id, out int idx))
             {
                 _nodes[idx].X = tx;
                 _nodes[idx].Y = ty;
@@ -1274,6 +1759,9 @@ public sealed class NodeGraph : Widget
         }
 
         _dragInitialPositions.Clear();
+        _dragMovingNodeIds.Clear();
+        _dragMovingFrameIds.Clear();
+        _dragAutoResizeFrames.Clear();
         InvalidateLinks();
         if (_dragMoves.Count > 0) NodesMoved?.Invoke(_dragMoves);
     }
@@ -1314,6 +1802,10 @@ public sealed class NodeGraph : Widget
     {
         _dragMode = DragMode.None;
         _dragInitialPositions.Clear();
+        _dragMovingNodeIds.Clear();
+        _dragMovingFrameIds.Clear();
+        _dragAutoResizeFrames.Clear();
+        _resizingFrameId = 0;
         _dragDeltaGraphX = 0f;
         _dragDeltaGraphY = 0f;
         _wireStartPort = null;
@@ -1380,9 +1872,104 @@ public sealed class NodeGraph : Widget
     private Rect EffectiveNodeRect(GraphNodeView node)
     {
         Rect r = NodeRect(node);
-        if (_dragMode == DragMode.Nodes && _selectedNodes.Contains(node.Id))
+        if (_dragMode == DragMode.Nodes && _dragMovingNodeIds.Contains(node.Id))
             return new Rect(r.X + _dragDeltaGraphX, r.Y + _dragDeltaGraphY, r.Width, r.Height);
         return r;
+    }
+
+    private Rect EffectiveFrameRect(GraphFrameView frame)
+    {
+        float x = frame.X;
+        float y = frame.Y;
+        float w = frame.Width;
+        float h = frame.Height;
+        if (_dragMode == DragMode.Nodes)
+        {
+            if (_dragMovingFrameIds.Contains(frame.Id))
+            {
+                x += _dragDeltaGraphX;
+                y += _dragDeltaGraphY;
+            }
+            else if (TryGetAutoResizedFrameRect(frame.Id, out Rect fitted))
+            {
+                return fitted;
+            }
+        }
+        else if (_dragMode == DragMode.FrameResize && _resizingFrameId == frame.Id)
+        {
+            w = _resizeCurrentW;
+            h = _resizeCurrentH;
+        }
+
+        return new Rect(x, y, w, h);
+    }
+
+    private bool TryGetAutoResizedFrameRect(int frameId, out Rect fitted)
+    {
+        for (int i = 0; i < _dragAutoResizeFrames.Count; i++)
+        {
+            if (_dragAutoResizeFrames[i].FrameId != frameId) continue;
+            List<int> members = _dragAutoResizeFrames[i].MemberIds;
+            float minX = float.PositiveInfinity;
+            float minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float maxY = float.NegativeInfinity;
+            bool any = false;
+            for (int m = 0; m < members.Count; m++)
+            {
+                if (!_nodeIndexById.TryGetValue(members[m], out int idx)) continue;
+                Rect nr = EffectiveNodeRect(_nodes[idx]);
+                if (nr.X < minX) minX = nr.X;
+                if (nr.Y < minY) minY = nr.Y;
+                if (nr.Right > maxX) maxX = nr.Right;
+                if (nr.Bottom > maxY) maxY = nr.Bottom;
+                any = true;
+            }
+
+            if (!any) break;
+            float rx = minX - FrameAutoPadX;
+            float ry = minY - FrameAutoPadTop;
+            float rw = MathF.Max(FrameMinWidth, (maxX - minX) + FrameAutoPadX * 2f);
+            float rh = MathF.Max(FrameMinHeight, (maxY - minY) + FrameAutoPadTop + FrameAutoPadBottom);
+            fitted = new Rect(rx, ry, rw, rh);
+            return true;
+        }
+
+        fitted = default;
+        return false;
+    }
+
+    private bool HitTestFrame(float gx, float gy, out GraphFrameView? frame, out bool onResizeGrip)
+    {
+        float grip = FrameResizeGrip / MathF.Max(_zoom, 0.4f);
+        float border = FrameBorderHit / MathF.Max(_zoom, 0.4f);
+
+        for (int i = _frames.Count - 1; i >= 0; i--)
+        {
+            GraphFrameView f = _frames[i];
+            Rect r = EffectiveFrameRect(f);
+            if (!r.Contains(gx, gy)) continue;
+
+            if (gx >= r.Right - grip && gy >= r.Bottom - grip)
+            {
+                frame = f;
+                onResizeGrip = true;
+                return true;
+            }
+
+            bool onHeader = gy <= r.Y + FrameTitleHeight;
+            bool onEdge = gx <= r.X + border || gx >= r.Right - border || gy >= r.Bottom - border;
+            if (onHeader || onEdge)
+            {
+                frame = f;
+                onResizeGrip = false;
+                return true;
+            }
+        }
+
+        frame = null;
+        onResizeGrip = false;
+        return false;
     }
 
     private static int PortRowsCount(GraphNodeView node) =>
@@ -1561,12 +2148,24 @@ public sealed class NodeGraph : Widget
         GraphPortRef? nextPort = HitTestPort(gx, gy, out GraphPortRef p, out _) ? p : null;
         int? nextNode = nextPort is null && HitTestNode(gx, gy, out GraphNodeView? n, out _, out _) ? n!.Id : null;
         int? nextLink = nextPort is null && nextNode is null && HitTestLink(gx, gy, out int lid) ? lid : null;
+        int? nextFrame = null;
+        bool nextResize = false;
+        if (nextPort is null && nextNode is null && nextLink is null && HitTestFrame(gx, gy, out GraphFrameView? f, out bool onGrip))
+        {
+            nextFrame = f!.Id;
+            nextResize = onGrip;
+        }
 
-        if (nextPort != _hoverPort || nextNode != _hoverNodeId || nextLink != _hoverLinkId)
+        Cursor = nextResize ? CursorShape.ResizeNwse : CursorShape.Arrow;
+
+        if (nextPort != _hoverPort || nextNode != _hoverNodeId || nextLink != _hoverLinkId
+            || nextFrame != _hoverFrameId || nextResize != _hoverFrameResize)
         {
             _hoverPort = nextPort;
             _hoverNodeId = nextNode;
             _hoverLinkId = nextLink;
+            _hoverFrameId = nextFrame;
+            _hoverFrameResize = nextResize;
             Invalidate();
         }
     }
@@ -1784,6 +2383,18 @@ public sealed class NodeGraph : Widget
         for (int i = 0; i < _selectedOrder.Count; i++)
         {
             _selectedNodes.Remove(_selectedOrder[i]);
+            changed = true;
+        }
+
+        _selectedOrder.Clear();
+        foreach (int id in _selectedFrames)
+        {
+            if (!_frameIndexById.ContainsKey(id)) _selectedOrder.Add(id);
+        }
+
+        for (int i = 0; i < _selectedOrder.Count; i++)
+        {
+            _selectedFrames.Remove(_selectedOrder[i]);
             changed = true;
         }
 

@@ -234,4 +234,64 @@ public class NodeGraphTests
         TestCanvas.Draw(graph, 640, 320, Theme.Light);
         Assert.Equal(2, bodyDraws);
     }
+
+    [Fact]
+    public void Pinned_nodes_and_ports_render_visibly_when_expanded_and_collapsed()
+    {
+        static SKBitmap Render(bool pinned, bool collapsed)
+        {
+            var floatCol = new SKColor(0x60, 0xA5, 0xFA);
+            var nodes = new List<GraphNodeView>
+            {
+                new()
+                {
+                    Id = 1,
+                    Title = "Noise",
+                    HeaderColor = new SKColor(0x10, 0xB9, 0x81),
+                    X = 40f,
+                    Y = 40f,
+                    Width = 188f,
+                    IsCollapsed = collapsed,
+                    IsPinned = pinned,
+                    Inputs =
+                    [
+                        new("size", "Size", GraphPortDirection.Input, floatCol, "float", IsPinned: pinned),
+                        new("seed", "Seed", GraphPortDirection.Input, floatCol, "float", IsPinned: pinned),
+                    ],
+                    Outputs =
+                    [
+                        new("val", "Value", GraphPortDirection.Output, floatCol, "float"),
+                    ],
+                },
+            };
+
+            var graph = new NodeGraph();
+            graph.SetGraph(nodes, []);
+            var (host, platform) = TestPlatform.Show(graph, 300, 160);
+            host.Theme = Theme.Dark;
+            return platform.Render();
+        }
+
+        static int CountDifferentPixels(SKBitmap a, SKBitmap b)
+        {
+            int diff = 0;
+            for (int y = 0; y < a.Height; y++)
+            {
+                for (int x = 0; x < a.Width; x++)
+                {
+                    if (a.GetPixel(x, y) != b.GetPixel(x, y)) diff++;
+                }
+            }
+
+            return diff;
+        }
+
+        using SKBitmap unpinnedExpanded = Render(pinned: false, collapsed: false);
+        using SKBitmap pinnedExpanded = Render(pinned: true, collapsed: false);
+        using SKBitmap unpinnedCollapsed = Render(pinned: false, collapsed: true);
+        using SKBitmap pinnedCollapsed = Render(pinned: true, collapsed: true);
+
+        Assert.True(CountDifferentPixels(unpinnedExpanded, pinnedExpanded) > 50);
+        Assert.True(CountDifferentPixels(unpinnedCollapsed, pinnedCollapsed) > 15);
+    }
 }

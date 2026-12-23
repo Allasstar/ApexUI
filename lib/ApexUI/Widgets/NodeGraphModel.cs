@@ -21,7 +21,8 @@ public sealed record GraphPortView(
     string? TypeTag = null,
     GraphPortShape Shape = GraphPortShape.Circle,
     bool AllowMultiple = false,
-    string? ValueHint = null);
+    string? ValueHint = null,
+    bool IsPinned = false);
 
 public sealed class GraphNodeView
 {
@@ -46,6 +47,8 @@ public sealed class GraphNodeView
     public bool IsMuted { get; set; }
 
     public bool HasError { get; set; }
+
+    public bool IsPinned { get; set; }
 
     public IReadOnlyList<GraphPortView> Inputs { get; init; } = [];
 
@@ -77,11 +80,15 @@ public sealed class GraphFrameView
     public float Height { get; set; } = 220f;
 
     public SKColor Color { get; init; }
+
+    public bool AutoResize { get; init; }
 }
 
 public readonly record struct GraphPortRef(int NodeId, string PortName, GraphPortDirection Direction);
 
 public readonly record struct GraphNodeMove(int NodeId, float FromX, float FromY, float ToX, float ToY);
+
+public readonly record struct GraphFrameResize(int FrameId, float X, float Y, float Width, float Height);
 
 public readonly record struct GraphLinkRequest(int FromNodeId, string FromPort, int ToNodeId, string ToPort);
 

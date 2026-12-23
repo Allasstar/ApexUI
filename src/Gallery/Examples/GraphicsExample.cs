@@ -356,7 +356,7 @@ public class GraphicsExample : Widget
                 Inputs =
                 [
                     new("uv", "UV", GraphPortDirection.Input, vecColor, "vec2", GraphPortShape.Diamond),
-                    new("scale", "Scale", GraphPortDirection.Input, scalarColor, "float"),
+                    new("scale", "Scale", GraphPortDirection.Input, scalarColor, "float", IsPinned: true),
                 ],
                 Outputs =
                 [
