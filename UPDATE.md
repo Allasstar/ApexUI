@@ -4,6 +4,12 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### WaveformView & LevelMeter
+- New `WaveformView`: 1D peak/envelope waveform display (bipolar or bottom-aligned bars, adaptive downsampling, optional selection highlight, playhead scrubbing via pointer or arrow keys, theme-aware colors, and zero-allocation redraws).
+- New `LevelMeter`: horizontal or vertical real-time bar meter with segmented or continuous rendering, configurable `WarningThreshold`/`DangerThreshold` coloring, optional `PeakHold` indicator, `Bind(Bindable<float>)`, and zero-allocation redraws.
+- Gallery: the Controls tab now includes interactive `LevelMeter` and `WaveformView` samples.
+- 8 new tests (`WaveformViewTests`, `LevelMeterTests`).
+
 ### NodeGraph
 - New `NodeGraph` (`GraphNodeView`, `GraphPortView`, `GraphLinkView`, `GraphFrameView`, `GraphPortDirection`, `GraphPortShape`, `GraphPortRef`, `GraphNodeMove`, `GraphLinkRequest`, `GraphCanvasDrop`): generic interactive pan/zoom node-and-wire canvas with dot grid, backdrop frames, collapsible/mutable/error-highlighted/pinned node cards (`GraphNodeView.IsPinned`, `GraphPortView.IsPinned`) with header pin count badges and highlighted pinned ports, optional custom inline node body hook (`DrawNodeBody`), typed circle/square/diamond port sockets, cubic Bézier wires with `CanConnect` compatibility filtering and canvas wire-drop hooks (`LinkDroppedOnCanvas`), `Alt+LeftDrag`/`Ctrl+RightDrag` wire-cutting knife, marquee box selection, multi-node dragging with optional grid snap and right-click cancel, `FitAll`/`FrameNodes`, keyboard shortcuts (`Delete`, `Mod+A/C/V/D`, `F`, `M`, `Shift+A`, `Space`), new `Theme` node graph tokens, and cached-path frustum-culled redraws.
 - Gallery: the Graphics tab now includes an interactive `NodeGraph` sample.
