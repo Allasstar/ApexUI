@@ -1,6 +1,6 @@
 namespace ApexUI.Widgets;
 
-public sealed class NodeGraph : Widget
+public sealed class NodeGraph : Widget, ITouchScrollable, ITouchZoomable
 {
     private const float DefaultWidth = 480f;
     private const float DefaultHeight = 280f;
@@ -9,6 +9,7 @@ public sealed class NodeGraph : Widget
     private const float ZoomStep = 1.15f;
     private const float PanDragThreshold = 4f;
     private const float PortHitRadius = 11f;
+    private const float TouchPortHitRadius = 18f;
     private const float LinkHitTolerance = 8f;
     private const float NodePadBottom = 8f;
     private const float NodePadTop = 6f;
@@ -1049,6 +1050,38 @@ public sealed class NodeGraph : Widget
 
     // ── Input ─────────────────────────────────────────────────────────────────
 
+    // Elsewhere a finger pans; the box selection is left to the mouse.
+    protected internal override Axes TouchDragAt(float x, float y)
+    {
+        (float gx, float gy) = ScreenToGraph(x, y);
+        bool drags = HitTestPort(gx, gy, out _, out _)
+                     || HitTestNode(gx, gy, out _, out _, out _)
+                     || (!HitTestLink(gx, gy, out _) && HitTestFrame(gx, gy, out _, out _));
+        return drags ? Axes.Both : Axes.None;
+    }
+
+    bool ITouchScrollable.CanScroll(Axes axis) => true;
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy)
+    {
+        _panX += dx;
+        _panY += dy;
+        ViewChanged?.Invoke();
+        Invalidate();
+        return true;
+    }
+
+    void ITouchZoomable.ZoomByTouch(float x, float y, float factor, float dx, float dy)
+    {
+        ((ITouchScrollable)this).ScrollByTouch(dx, dy);
+        ZoomAt(x, y, factor);
+    }
+
+    protected override void OnPointerCaptureLost()
+    {
+        if (_dragMode != DragMode.None) CancelActiveDrag();
+    }
+
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         Focus();
@@ -1059,9 +1092,13 @@ public sealed class NodeGraph : Widget
         if (e.Button == PointerButton.Right && _dragMode != DragMode.None)
         {
             CancelActiveDrag();
-            _swallowingRightUp = true;
-            e.Handled = true;
-            return;
+            // A held finger has already pressed the canvas when its right click comes: that one opens the menu.
+            if (e.Kind != PointerKind.Touch)
+            {
+                _swallowingRightUp = true;
+                e.Handled = true;
+                return;
+            }
         }
 
         // Middle-drag or Space+LeftDrag pans immediately.
@@ -1459,13 +1496,17 @@ public sealed class NodeGraph : Widget
     {
         if (MathF.Abs(e.DeltaY) < 1e-4f) return;
 
-        float factor = e.DeltaY > 0f ? ZoomStep : 1f / ZoomStep;
+        if (ZoomAt(e.X, e.Y, e.DeltaY > 0f ? ZoomStep : 1f / ZoomStep)) e.Handled = true;
+    }
+
+    private bool ZoomAt(float x, float y, float factor)
+    {
         float nextZoom = Math.Clamp(_zoom * factor, MinZoom, MaxZoom);
-        if (MathF.Abs(nextZoom - _zoom) < 1e-4f) return;
+        if (MathF.Abs(nextZoom - _zoom) < 1e-4f) return false;
 
         Rect b = LayoutBounds;
-        float localX = e.X - b.X;
-        float localY = e.Y - b.Y;
+        float localX = x - b.X;
+        float localY = y - b.Y;
         float graphX = (localX - _panX) / _zoom;
         float graphY = (localY - _panY) / _zoom;
 
@@ -1475,7 +1516,7 @@ public sealed class NodeGraph : Widget
 
         ViewChanged?.Invoke();
         Invalidate();
-        e.Handled = true;
+        return true;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -2024,7 +2065,8 @@ public sealed class NodeGraph : Widget
 
     private bool HitTestPort(float gx, float gy, out GraphPortRef hitPort, out SKColor color)
     {
-        float radiusGraph = PortHitRadius / MathF.Max(_zoom, 0.4f);
+        float radius = Host?.PointerKind == PointerKind.Touch ? TouchPortHitRadius : PortHitRadius;
+        float radiusGraph = radius / MathF.Max(_zoom, 0.4f);
         float bestDistSq = radiusGraph * radiusGraph;
         bool found = false;
         hitPort = default;

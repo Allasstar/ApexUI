@@ -4,6 +4,14 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Touch in the editor widgets
+- `TimelineView`, `CurveGraph` and `NodeGraph`: one finger pans, two zoom. A finger that lands on a key, curve point, handle, node, port, frame, ruler or column divider drags it, with a larger hit area than for the mouse. Holding still opens the context menu. Box selection stays with the mouse.
+- `HistoryList` and `CommandPalette` scroll by finger; a tap activates the row when the finger lifts.
+- `Ruler` guides and the `WaveformView` playhead follow a finger.
+- `CurveGraph` and `NodeGraph` cancel the drag in progress when they lose the pointer capture.
+- Gallery: the samples of these widgets fit a phone. The Ruler sample no longer takes a whole window height. `GallerySmokeTests` now also fails on labels that are cut off on a phone.
+- 11 new tests (`EditorTouchTests`).
+
 ### Android and iOS, touch, adaptive layout
 **Backends**
 - New `ApexUI.Android` (`lib/ApexUI.Android`, API 24+): `ApexActivity` (override `Launch(AndroidPlatform)`) and `AndroidPlatform`, drawing with OpenGL ES. Keyboard with composing and suggestions, clipboard, mouse and hardware keys, file picking, Back, system bars with readable icons, rotation without losing state.

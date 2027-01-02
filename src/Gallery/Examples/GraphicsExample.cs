@@ -41,19 +41,19 @@ public class GraphicsExample : Widget
                 new Separator { Margin = new Thickness(0, 4f) },
 
                 // ── Ruler ─────────────────────────────────────────────────────
-                new Label { Text = "Ruler — Synced Coordinate Strips & Drag-Out", Bold = true, Role = TextRole.Heading },
+                new Label { Text = "Ruler — Synced Coordinate Strips & Drag-Out", Bold = true, Role = TextRole.Heading, WordWrap = true },
                 MakeCard(BuildRulerSection()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
                 // ── CurveGraph ────────────────────────────────────────────────
-                new Label { Text = "CurveGraph — Easing & Keyframe Splines", Bold = true, Role = TextRole.Heading },
+                new Label { Text = "CurveGraph — Easing & Keyframe Splines", Bold = true, Role = TextRole.Heading, WordWrap = true },
                 MakeCard(BuildCurveGraphSection()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
                 // ── NodeGraph ─────────────────────────────────────────────────
-                new Label { Text = "NodeGraph — Interactive Node & Wire Canvas", Bold = true, Role = TextRole.Heading },
+                new Label { Text = "NodeGraph — Interactive Node & Wire Canvas", Bold = true, Role = TextRole.Heading, WordWrap = true },
                 MakeCard(BuildNodeGraphSection()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
@@ -763,7 +763,8 @@ public class GraphicsExample : Widget
         };
 
         var topRuler = new Ruler(Orientation.Horizontal) { Grow = 1f };
-        var leftRuler = new Ruler(Orientation.Vertical) { VAlign = VAlign.Stretch };
+        // A vertical ruler takes all the height it is offered, here the rest of the page.
+        var leftRuler = new Ruler(Orientation.Vertical) { Height = 200f };
         var view = new RulerDemoViewport
         {
             Grow = 1f,

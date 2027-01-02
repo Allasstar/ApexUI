@@ -200,7 +200,7 @@ public class OverlaysExample : Widget
                 // ── CommandPalette ────────────────────────────────────────────
                 new Label { Text = "CommandPalette", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Modal command launcher with fuzzy subsequence matching, highlight spans, keyboard navigation, and MRU boosting:" },
+                    new Label { Text = "Modal command launcher with fuzzy subsequence matching, highlight spans, keyboard navigation, and MRU boosting:", WordWrap = true },
                     new Row(
                         new Button("Open Command Palette").OnPress(() => palette.Open(Host!))
                     ).WithSpacing(8f),

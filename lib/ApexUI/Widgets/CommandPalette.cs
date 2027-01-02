@@ -980,7 +980,7 @@ public sealed class CommandPalette
         }
     }
 
-    private sealed class ResultList : Widget
+    private sealed class ResultList : Widget, ITouchScrollable
     {
         private const float ScrollStep = RowHeight * 2.5f;
         private const float HorizontalPadding = 12f;
@@ -1056,19 +1056,36 @@ public sealed class CommandPalette
 
             e.Handled = true;
             _owner.SetHighlight(index, scrollIntoView: false);
+            if (e.Kind != PointerKind.Touch) _owner.ExecuteMatch(index);
+        }
+
+        // A finger that rests on a row may still scroll, so the command runs when it lifts.
+        protected override void OnClick(PointerEventArgs e)
+        {
+            if (e.Kind != PointerKind.Touch) return;
+            int index = RowIndexAt(e.Y);
+            if (index < 0) return;
+
+            e.Handled = true;
             _owner.ExecuteMatch(index);
         }
 
         protected override void OnWheel(WheelEventArgs e)
         {
-            float maxScroll = MaxScroll(LayoutBounds.Height);
-            if (maxScroll <= 0f) return;
+            if (ScrollTo(_scrollY - e.DeltaY * ScrollStep)) e.Handled = true;
+        }
 
-            float next = Math.Clamp(_scrollY - e.DeltaY * ScrollStep, 0f, maxScroll);
-            if (MathF.Abs(next - _scrollY) < 0.01f) return;
+        public bool CanScroll(Axes axis) => (axis & Axes.Vertical) != 0 && MaxScroll(LayoutBounds.Height) > 0f;
+
+        bool ITouchScrollable.ScrollByTouch(float dx, float dy) => ScrollTo(_scrollY - dy);
+
+        private bool ScrollTo(float y)
+        {
+            float next = Math.Clamp(y, 0f, MaxScroll(LayoutBounds.Height));
+            if (MathF.Abs(next - _scrollY) < 0.01f) return false;
             _scrollY = next;
-            e.Handled = true;
             Invalidate();
+            return true;
         }
 
         private int RowIndexAt(float y)

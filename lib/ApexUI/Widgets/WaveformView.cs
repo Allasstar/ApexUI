@@ -125,6 +125,8 @@ public class WaveformView : Widget
 
     // ── Input ────────────────────────────────────────────────────────────────
 
+    protected internal override Axes TouchDragAt(float x, float y) => Interactive ? Axes.Horizontal : Axes.None;
+
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         if (!Interactive || e.Button != PointerButton.Left) return;

@@ -379,10 +379,11 @@ public class DataExample : Widget
             },
         };
 
-        var status = new Label { Text = "Frame 0 · Scrub ruler, marquee or drag keyframes, Ctrl+wheel to zoom", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var status = new Label { Text = "Frame 0 · Scrub ruler, marquee or drag keyframes, Ctrl+wheel to zoom", Role = TextRole.Small, WordWrap = true, ColorSource = t => t.OnSurfaceMuted };
         var timeline = new TimelineView
         {
             Height = 160f,
+            HeaderColumnWidth = 130f,
             TotalFrames = 60,
             Fps = 24f,
             WorkStartFrame = 0,
@@ -424,7 +425,7 @@ public class DataExample : Widget
             new Row(
                 new Label { Text = "Scrub the ruler, drag diamond keyframes, box-select on the grid, Ctrl+wheel to zoom, right/middle-drag to pan.", Role = TextRole.Small, WordWrap = true, Grow = 1f, ColorSource = t => t.OnSurfaceMuted },
                 formatToggle
-            ).WithSpacing(8f),
+            ).WithSpacing(8f).WithStackBelow(480f),
             timeline,
             status
         ).WithSpacing(8f);

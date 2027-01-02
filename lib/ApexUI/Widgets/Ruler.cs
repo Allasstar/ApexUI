@@ -474,6 +474,8 @@ public sealed class Ruler : Widget
 
     // ── Input (drag-out gesture) ──────────────────────────────────────────────
 
+    protected internal override Axes TouchDragAt(float x, float y) => _enableDragOut ? Axes.Both : Axes.None;
+
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         if (_draggingOut && e.Button == PointerButton.Right)

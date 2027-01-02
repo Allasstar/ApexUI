@@ -9,7 +9,7 @@ public readonly record struct HistoryListItem(
 
 /// Virtualized chronological history timeline list with past/current/future visual states,
 /// optional pinned badges, keyboard navigation, and zero-allocation cached-blob redraws.
-public sealed class HistoryList : Widget
+public sealed class HistoryList : Widget, ITouchScrollable
 {
     public const float DefaultRowHeight = 28f;
     private const float RailX = 15f;
@@ -185,6 +185,22 @@ public sealed class HistoryList : Widget
         if (ScrollTo(_scrollOff - e.DeltaY * _rowHeight * 3f)) e.Handled = true;
     }
 
+    public bool CanScroll(Axes axis) => (axis & Axes.Vertical) != 0 && MaxScrollOffset > 0f;
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy) => ScrollTo(_scrollOff - dy);
+
+    // A finger that rests on a row may still scroll, so the row is activated when it lifts.
+    protected override void OnClick(PointerEventArgs e)
+    {
+        if (e.Kind != PointerKind.Touch || (HasScrollbar && e.X >= LayoutBounds.Right - SbWidth)) return;
+        int index = RowIndexAt(e.Y);
+        if (index < 0) return;
+
+        e.Handled = true;
+        Focus();
+        ActivateIndex(index);
+    }
+
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         if (e.Button != PointerButton.Left) return;
@@ -218,6 +234,7 @@ public sealed class HistoryList : Widget
         if (index < 0) return;
 
         e.Handled = true;
+        if (e.Kind == PointerKind.Touch) return;
         Focus();
         ActivateIndex(index);
     }

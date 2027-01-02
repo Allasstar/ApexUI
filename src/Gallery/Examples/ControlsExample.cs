@@ -197,7 +197,7 @@ public class ControlsExample : Widget
                     MakeBarRow("Danger",  new ProgressBar { Variant = ProgressBarVariant.Danger  }.Bind(fill)),
                     new Slider().WithMin(0f).WithMax(1f).Bind(fill),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "LevelMeter (segmented & continuous with peak hold):", Bold = true },
+                    new Label { Text = "LevelMeter (segmented & continuous with peak hold):", Bold = true, WordWrap = true },
                     new Row(
                         new Label { Text = "Segmented", Width = 80f, VAlign = VAlign.Center },
                         new LevelMeter { Grow = 1f, PeakHold = 0.88f }.Bind(fill)
@@ -207,7 +207,7 @@ public class ControlsExample : Widget
                         new LevelMeter { Grow = 1f, Segmented = false, PeakHold = 0.94f }.Bind(fill)
                     ).WithSpacing(12f),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "WaveformView (interactive scrubbing & selection):", Bold = true },
+                    new Label { Text = "WaveformView (interactive scrubbing & selection):", Bold = true, WordWrap = true },
                     waveform,
                     wfStatus,
                     new Separator { Margin = new Thickness(0, 4f) },

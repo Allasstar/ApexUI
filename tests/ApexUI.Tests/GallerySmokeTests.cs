@@ -37,6 +37,7 @@ public class GallerySmokeTests
             navigation.Open(i);
             platform.Render().Dispose();
             CollectTooWide(navigation, $"page {i}", tooWide);
+            CollectClippedLabels(navigation, $"page {i}", tooWide);
         }
 
         Assert.Empty(tooWide);
@@ -77,6 +78,18 @@ public class GallerySmokeTests
     }
 
     private static Widget? Navigation(TabsExample gallery) => Assert.IsType<Adaptive>(Assert.Single(gallery.Children)).Content;
+
+    private static void CollectClippedLabels(Widget widget, string path, List<string> found)
+    {
+        if (!widget.IsVisible || widget is Viewport or Scroll { Direction: not ScrollDirection.Vertical }) return;
+        if (widget is Label { WordWrap: false } label)
+        {
+            float shown = label.LayoutBounds.Width + label.Margin.Horizontal;
+            label.Measure(Size.Infinite);
+            if (label.DesiredSize.Width > shown + 1f) found.Add($"{path}: clipped \"{label.Text}\"");
+        }
+        foreach (var child in widget.Children) CollectClippedLabels(child, path, found);
+    }
 
     private static void CollectTooWide(Widget widget, string path, List<string> found)
     {

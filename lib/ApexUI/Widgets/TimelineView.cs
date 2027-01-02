@@ -48,7 +48,7 @@ public sealed class TimelineTrack
 
 /// Generic dope-sheet timeline with a scrubbing time ruler, virtualized track rows,
 /// diamond keyframe selection and drag-move, marquee selection, zoom/pan, and playhead.
-public sealed class TimelineView : Widget
+public sealed class TimelineView : Widget, ITouchScrollable, ITouchZoomable
 {
     public const float MinPixelsPerFrame = 2f;
     public const float MaxPixelsPerFrame = 64f;
@@ -57,6 +57,7 @@ public sealed class TimelineView : Widget
     private const float SplitterHitHalf = 4f;
     private const float KeyRadius = 4.5f;
     private const float KeyHitRadius = 7.5f;
+    private const float TouchHitRadius = 16f;
     private const float MuteButtonWidth = 22f;
     private const float PanDragThreshold = 4f;
     private const int MaxCachedTickLabels = 1024;
@@ -704,6 +705,40 @@ public sealed class TimelineView : Widget
 
     // ── Input ─────────────────────────────────────────────────────────────────
 
+    private bool IsTouch => Host?.PointerKind == PointerKind.Touch;
+
+    private bool IsOnSplitter(float x, float dividerX) =>
+        MathF.Abs(x - dividerX) <= (IsTouch ? TouchHitRadius : SplitterHitHalf);
+
+    // Elsewhere a finger scrolls frames and tracks; the box selection is left to the mouse.
+    protected internal override Axes TouchDragAt(float x, float y)
+    {
+        Rect bounds = LayoutBounds;
+        bool drags = IsOnSplitter(x, bounds.X + EffectiveHeaderWidth(bounds))
+                     || RulerRect.Contains(x, y)
+                     || (GridRect.Contains(x, y) && HitTestKeyframe(x, y) is not null);
+        return drags ? Axes.Horizontal : Axes.None;
+    }
+
+    public bool CanScroll(Axes axis) =>
+        (axis & Axes.Horizontal) != 0 || ((axis & Axes.Vertical) != 0 && TotalTracksHeight > BodyRect.Height);
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy)
+    {
+        float frame = _scrollFrame;
+        float y     = _scrollY;
+        // A quick swipe must not carry the view far past the last frame.
+        ScrollFrame = Math.Min(frame - dx / PixelsPerFrame, Math.Max(frame, TotalFrames));
+        ScrollY     = Math.Min(y - dy, Math.Max(0f, TotalTracksHeight - BodyRect.Height));
+        return _scrollFrame != frame || _scrollY != y;
+    }
+
+    void ITouchZoomable.ZoomByTouch(float x, float y, float factor, float dx, float dy)
+    {
+        ((ITouchScrollable)this).ScrollByTouch(dx, dy);
+        ZoomAt(x, factor);
+    }
+
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         if (_dragMode == DragMode.Keys && e.Button == PointerButton.Right)
@@ -750,7 +785,7 @@ public sealed class TimelineView : Widget
         if (e.Button != PointerButton.Left) return;
 
         // Column splitter resize.
-        if (MathF.Abs(e.X - divX) <= SplitterHitHalf)
+        if (IsOnSplitter(e.X, divX))
         {
             _dragMode = DragMode.HeaderResize;
             _dragStartX = e.X;
@@ -1235,12 +1270,13 @@ public sealed class TimelineView : Widget
         TimelineTrack track = _tracks[row];
         if (track.IsGroupHeader) return null;
 
+        float radius = IsTouch ? TouchHitRadius : KeyHitRadius;
         float cy = BodyRect.Y + row * RowHeight - _scrollY + RowHeight * 0.5f;
-        if (MathF.Abs(y - cy) > KeyHitRadius) return null;
+        if (MathF.Abs(y - cy) > radius) return null;
 
         IReadOnlyList<TimelineKey> keys = track.Keyframes;
         TimelineKeyId? closest = null;
-        float bestDist = KeyHitRadius;
+        float bestDist = radius;
         for (int i = 0; i < keys.Count; i++)
         {
             float cx = FrameToX(keys[i].Frame);
@@ -1259,7 +1295,7 @@ public sealed class TimelineView : Widget
     {
         Rect bounds = LayoutBounds;
         float divX = bounds.X + EffectiveHeaderWidth(bounds);
-        bool splitter = MathF.Abs(x - divX) <= SplitterHitHalf;
+        bool splitter = IsOnSplitter(x, divX);
         int row = RowIndexAt(y);
         bool mute = false;
         TimelineKeyId? key = null;

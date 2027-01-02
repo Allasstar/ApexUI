@@ -297,7 +297,8 @@ Adaptive(Func<WindowClass, Widget> build)   // runs build again when the window 
 ```csharp
 bool CanScroll(Axes axis);  bool ScrollByTouch(float dx, float dy)   // false = nothing moved, an ancestor gets it
 void ZoomByTouch(float x, float y, float factor, float dx, float dy)
-// Implemented by Scroll, VirtualList, TextArea, Viewport. UiHost adds momentum.
+// Implemented by Scroll, VirtualList, TextArea, Viewport, TimelineView, CurveGraph, NodeGraph; scrolling only: HistoryList, CommandPalette's results.
+// UiHost adds momentum.
 ```
 
 ### `IPlatform` · `lib/ApexUI/Core/IPlatform.cs`

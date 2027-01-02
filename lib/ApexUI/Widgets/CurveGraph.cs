@@ -169,7 +169,7 @@ public readonly record struct CurveTangentChange(
     float HandleInX,
     float HandleInY);
 
-public sealed class CurveGraph : Widget
+public sealed class CurveGraph : Widget, ITouchScrollable, ITouchZoomable
 {
     private const float PresetBarHeight = 26f;
     private const float TimeHeaderHeight = 22f;
@@ -178,6 +178,7 @@ public sealed class CurveGraph : Widget
     private const float PointHitRadius = 8f;
     private const float HandleRadius = 4f;
     private const float HandleHitRadius = 8f;
+    private const float TouchHitRadius = 16f;
     private const float PanDragThreshold = 4f;
     private const float MinTimeSpan = 1f;
     private const float MaxTimeSpan = 100_000f;
@@ -1004,6 +1005,43 @@ public sealed class CurveGraph : Widget
 
     // ── Pointer & Wheel & Keyboard Input ──────────────────────────────────────
 
+    private bool IsTouch => Host?.PointerKind == PointerKind.Touch;
+
+    // Elsewhere a finger pans; the box selection is left to the mouse.
+    protected internal override Axes TouchDragAt(float x, float y)
+    {
+        if (ShowTimeHeader && TimeHeaderRect.Contains(x, y)) return Axes.Horizontal;
+        bool drags = PlotRect.Contains(x, y) && (HitTestHandle(x, y) is not null || HitTestPoint(x, y) is not null);
+        return drags ? Axes.Both : Axes.None;
+    }
+
+    bool ITouchScrollable.CanScroll(Axes axis) => true;
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy)
+    {
+        Rect plot = PlotRect;
+        if (plot.Width <= 1f || plot.Height <= 1f) return false;
+        float dt = -dx / plot.Width * (_viewMaxTime - _viewMinTime);
+        float dv = dy / plot.Height * (_viewMaxValue - _viewMinValue);
+        _viewMinTime  += dt;
+        _viewMaxTime  += dt;
+        _viewMinValue += dv;
+        _viewMaxValue += dv;
+        InvalidateCurves();
+        return true;
+    }
+
+    void ITouchZoomable.ZoomByTouch(float x, float y, float factor, float dx, float dy)
+    {
+        ((ITouchScrollable)this).ScrollByTouch(dx, dy);
+        ZoomView(x, y, 1f / factor, zoomX: true, zoomY: true);
+    }
+
+    protected override void OnPointerCaptureLost()
+    {
+        if (_dragMode != DragMode.None) CancelActiveDrag();
+    }
+
     protected override void OnPointerPressed(PointerEventArgs e)
     {
         if (e.Button == PointerButton.Right)
@@ -1298,32 +1336,35 @@ public sealed class CurveGraph : Widget
         Rect plot = PlotRect;
         if (!plot.Contains(e.X, e.Y) && !TimeHeaderRect.Contains(e.X, e.Y)) return;
 
-        float factor = e.DeltaY > 0f ? 1f / 1.18f : 1.18f;
-        bool zoomX = !e.Shift || e.Ctrl;
-        bool zoomY = !e.Ctrl;
+        ZoomView(e.X, e.Y, e.DeltaY > 0f ? 1f / 1.18f : 1.18f, zoomX: !e.Shift || e.Ctrl, zoomY: !e.Ctrl);
+        e.Handled = true;
+    }
 
+    // factor: of the visible span, below 1 to zoom in.
+    private void ZoomView(float x, float y, float factor, bool zoomX, bool zoomY)
+    {
+        Rect plot = PlotRect;
         if (zoomX)
         {
-            float anchorT = XToTime(e.X);
+            float anchorT = XToTime(x);
             float curSpan = _viewMaxTime - _viewMinTime;
             float nextSpan = Math.Clamp(curSpan * factor, MinTimeSpan, MaxTimeSpan);
-            float frac = Math.Clamp((e.X - plot.X) / MathF.Max(1f, plot.Width), 0f, 1f);
+            float frac = Math.Clamp((x - plot.X) / MathF.Max(1f, plot.Width), 0f, 1f);
             _viewMinTime = anchorT - frac * nextSpan;
             _viewMaxTime = _viewMinTime + nextSpan;
         }
 
         if (zoomY)
         {
-            float anchorV = YToValue(e.Y);
+            float anchorV = YToValue(y);
             float curSpan = _viewMaxValue - _viewMinValue;
             float nextSpan = Math.Clamp(curSpan * factor, MinValueSpan, MaxValueSpan);
-            float frac = Math.Clamp((plot.Bottom - e.Y) / MathF.Max(1f, plot.Height), 0f, 1f);
+            float frac = Math.Clamp((plot.Bottom - y) / MathF.Max(1f, plot.Height), 0f, 1f);
             _viewMinValue = anchorV - frac * nextSpan;
             _viewMaxValue = _viewMinValue + nextSpan;
         }
 
         InvalidateCurves();
-        e.Handled = true;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -1561,7 +1602,7 @@ public sealed class CurveGraph : Widget
 
     private HandleTarget? HitTestHandle(float x, float y)
     {
-        float bestDistSq = HandleHitRadius * HandleHitRadius;
+        float bestDistSq = IsTouch ? TouchHitRadius * TouchHitRadius : HandleHitRadius * HandleHitRadius;
         HandleTarget? best = null;
 
         for (int s = 0; s < _series.Count; s++)
@@ -1609,7 +1650,7 @@ public sealed class CurveGraph : Widget
 
     private CurvePointId? HitTestPoint(float x, float y)
     {
-        float bestDistSq = PointHitRadius * PointHitRadius;
+        float bestDistSq = IsTouch ? TouchHitRadius * TouchHitRadius : PointHitRadius * PointHitRadius;
         CurvePointId? best = null;
 
         for (int s = 0; s < _series.Count; s++)
