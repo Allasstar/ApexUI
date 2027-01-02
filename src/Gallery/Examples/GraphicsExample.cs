@@ -1,8 +1,9 @@
 namespace ApexUI.Gallery.Examples;
 
 /// Demonstrates graphics & creative-tool widgets: Viewport (pan/zoom + hairline grid + hosted widgets),
-/// ColorSwatch, ColorPicker (with eyedropper and swatch rows), GradientBar, DirectionPicker,
-/// and Image (raster, SVG, pixel art, 9-slice, and system file drop).
+/// CurveGraph (interactive 2D Bezier spline editor), NodeGraph (pan/zoom visual node graph),
+/// ColorSwatch, ColorPicker (with eyedropper and swatch rows),
+/// GradientBar, DirectionPicker, and Image (raster, SVG, pixel art, 9-slice, and system file drop).
 public class GraphicsExample : Widget
 {
     private static readonly Rect ViewportContentArea = new(0f, 0f, 260f, 300f);
@@ -36,6 +37,24 @@ public class GraphicsExample : Widget
                 // ── Viewport ──────────────────────────────────────────────────
                 new Label { Text = "Viewport — Pan & Zoom Canvas", Bold = true, Role = TextRole.Heading },
                 MakeCard(BuildViewportSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── Ruler ─────────────────────────────────────────────────────
+                new Label { Text = "Ruler — Synced Coordinate Strips & Drag-Out", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildRulerSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── CurveGraph ────────────────────────────────────────────────
+                new Label { Text = "CurveGraph — Easing & Keyframe Splines", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildCurveGraphSection()),
+
+                new Separator { Margin = new Thickness(0, 4f) },
+
+                // ── NodeGraph ─────────────────────────────────────────────────
+                new Label { Text = "NodeGraph — Interactive Node & Wire Canvas", Bold = true, Role = TextRole.Heading },
+                MakeCard(BuildNodeGraphSection()),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
@@ -157,6 +176,317 @@ public class GraphicsExample : Widget
                 ViewportContentArea.Right + 8f, ViewportContentArea.Bottom + 8f));
             return builder.Detach();
         }
+    }
+
+    // ── CurveGraph ────────────────────────────────────────────────────────────
+
+    private static Widget BuildCurveGraphSection()
+    {
+        var pointsA = new List<CurvePoint>
+        {
+            new(0f, 10f, CurveInterpolation.EaseInOut, 0.42f, 0f, 0.58f, 1f),
+            new(20f, 85f, CurveInterpolation.CubicBezier, 0.25f, 0.9f, 0.75f, 0.1f),
+            new(45f, 35f, CurveInterpolation.Back, 0.34f, 1.56f, 0.64f, 1f),
+            new(60f, 95f, CurveInterpolation.Linear),
+        };
+        var pointsB = new List<CurvePoint>
+        {
+            new(0f, 60f, CurveInterpolation.Bounce),
+            new(30f, 15f, CurveInterpolation.Hold),
+            new(50f, 70f, CurveInterpolation.Linear),
+        };
+
+        var series = new List<CurveSeries>
+        {
+            new() { Id = 1, Label = "Position X", Color = new SKColor(0x60, 0xA5, 0xFA), Points = pointsA },
+            new() { Id = 2, Label = "Scale Y", Color = new SKColor(0x34, 0xD3, 0x99), Points = pointsB },
+        };
+
+        var status = new Label
+        {
+            Text = "Select a point to show tangent handles. Drag points or handles, click presets, wheel to zoom, right/middle-drag to pan.",
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+            WordWrap = true,
+        };
+
+        var graph = new CurveGraph
+        {
+            Height = 240f,
+            MinTime = 0f,
+            MaxTime = 60f,
+        };
+        graph.SetSeries(series);
+        graph.FitView();
+        graph.SelectPoint(new CurvePointId(1, 0));
+
+        List<CurvePoint>? PointsFor(int seriesId) => seriesId == 1 ? pointsA : seriesId == 2 ? pointsB : null;
+
+        graph.PointsMoved += moves =>
+        {
+            foreach (CurvePointMove m in moves)
+            {
+                List<CurvePoint>? list = PointsFor(m.SeriesId);
+                if (list is null || m.PointIndex < 0 || m.PointIndex >= list.Count) continue;
+                list[m.PointIndex] = list[m.PointIndex] with { Time = m.ToTime, Value = m.ToValue };
+                list.Sort((a, b) => a.Time.CompareTo(b.Time));
+            }
+
+            graph.SetSeries(series);
+            status.Text = $"Moved {moves.Count} point(s)";
+        };
+
+        graph.TangentChanged += change =>
+        {
+            List<CurvePoint>? list = PointsFor(change.SeriesId);
+            if (list is null || change.LeftPointIndex < 0 || change.LeftPointIndex + 1 >= list.Count) return;
+            list[change.LeftPointIndex] = list[change.LeftPointIndex] with
+            {
+                Interpolation = CurveInterpolation.CubicBezier,
+                HandleOutX = change.HandleOutX,
+                HandleOutY = change.HandleOutY,
+            };
+            list[change.LeftPointIndex + 1] = list[change.LeftPointIndex + 1] with
+            {
+                HandleInX = change.HandleInX,
+                HandleInY = change.HandleInY,
+            };
+            graph.SetSeries(series);
+            status.Text = $"Tangent ({change.HandleOutX:0.00}, {change.HandleOutY:0.00}) -> ({change.HandleInX:0.00}, {change.HandleInY:0.00})";
+        };
+
+        graph.PresetSelected += interp =>
+        {
+            (float outX, float outY, float inX, float inY) = CurvePoint.PresetHandles(interp);
+            foreach (CurvePointId id in graph.SelectedPoints)
+            {
+                List<CurvePoint>? list = PointsFor(id.SeriesId);
+                if (list is null || id.PointIndex < 0 || id.PointIndex >= list.Count) continue;
+                list[id.PointIndex] = list[id.PointIndex] with
+                {
+                    Interpolation = interp,
+                    HandleOutX = outX,
+                    HandleOutY = outY,
+                };
+                if (id.PointIndex + 1 < list.Count)
+                {
+                    list[id.PointIndex + 1] = list[id.PointIndex + 1] with { HandleInX = inX, HandleInY = inY };
+                }
+            }
+
+            graph.SetSeries(series);
+            status.Text = $"Applied preset: {interp}";
+        };
+
+        graph.PointAddRequested += (seriesId, time, value) =>
+        {
+            List<CurvePoint>? list = PointsFor(seriesId);
+            if (list is null) return;
+            list.Add(new CurvePoint(time, value, CurveInterpolation.EaseInOut));
+            list.Sort((a, b) => a.Time.CompareTo(b.Time));
+            graph.SetSeries(series);
+            status.Text = $"Added point at t={time:0.#}, v={value:0.#}";
+        };
+
+        graph.DeleteSelectedRequested += () =>
+        {
+            var bySeries = new Dictionary<int, List<int>>();
+            foreach (CurvePointId id in graph.SelectedPoints)
+            {
+                if (!bySeries.TryGetValue(id.SeriesId, out List<int>? idx)) bySeries[id.SeriesId] = idx = [];
+                idx.Add(id.PointIndex);
+            }
+
+            foreach ((int sid, List<int> indices) in bySeries)
+            {
+                List<CurvePoint>? list = PointsFor(sid);
+                if (list is null) continue;
+                indices.Sort();
+                for (int i = indices.Count - 1; i >= 0; i--)
+                {
+                    if (list.Count <= 2) break;
+                    list.RemoveAt(indices[i]);
+                }
+            }
+
+            graph.ClearSelection();
+            graph.SetSeries(series);
+            status.Text = "Deleted selected point(s)";
+        };
+
+        return new Column(
+            status,
+            graph
+        ).WithSpacing(8f);
+    }
+
+    // ── NodeGraph ─────────────────────────────────────────────────────────────
+
+    private static Widget BuildNodeGraphSection()
+    {
+        var scalarColor = new SKColor(0x60, 0xA5, 0xFA);
+        var vecColor = new SKColor(0xA7, 0x8B, 0xFA);
+        var colorSocket = new SKColor(0xFB, 0xBF, 0x24);
+        var streamColor = new SKColor(0x34, 0xD3, 0x99);
+
+        var nodes = new List<GraphNodeView>
+        {
+            new()
+            {
+                Id = 1,
+                Title = "Coordinates",
+                HeaderColor = new SKColor(0x2B, 0x5B, 0x84),
+                X = 24f,
+                Y = 44f,
+                Width = 152f,
+                Outputs =
+                [
+                    new("uv", "UV", GraphPortDirection.Output, vecColor, "vec2", GraphPortShape.Diamond),
+                    new("t", "Time", GraphPortDirection.Output, scalarColor, "float"),
+                ],
+            },
+            new()
+            {
+                Id = 2,
+                Title = "Pattern",
+                HeaderColor = new SKColor(0x2E, 0x6B, 0x53),
+                X = 224f,
+                Y = 30f,
+                Width = 164f,
+                Inputs =
+                [
+                    new("uv", "UV", GraphPortDirection.Input, vecColor, "vec2", GraphPortShape.Diamond),
+                    new("scale", "Scale", GraphPortDirection.Input, scalarColor, "float", IsPinned: true),
+                ],
+                Outputs =
+                [
+                    new("val", "Value", GraphPortDirection.Output, scalarColor, "float"),
+                ],
+            },
+            new()
+            {
+                Id = 3,
+                Title = "Palette Ramp",
+                HeaderColor = new SKColor(0x7C, 0x52, 0x22),
+                X = 436f,
+                Y = 30f,
+                Width = 168f,
+                BodyHeight = 20f,
+                Inputs =
+                [
+                    new("fac", "Factor", GraphPortDirection.Input, scalarColor, "float"),
+                ],
+                Outputs =
+                [
+                    new("col", "Color", GraphPortDirection.Output, colorSocket, "color", GraphPortShape.Square),
+                ],
+            },
+            new()
+            {
+                Id = 4,
+                Title = "Output",
+                HeaderColor = new SKColor(0x7A, 0x2E, 0x3A),
+                X = 650f,
+                Y = 48f,
+                Width = 148f,
+                Inputs =
+                [
+                    new("col", "Color", GraphPortDirection.Input, colorSocket, "color", GraphPortShape.Square),
+                    new("alpha", "Alpha", GraphPortDirection.Input, streamColor, "float"),
+                ],
+            },
+        };
+
+        var links = new List<GraphLinkView>
+        {
+            new(1, 1, "uv", 2, "uv"),
+            new(2, 2, "val", 3, "fac"),
+            new(3, 3, "col", 4, "col"),
+        };
+        int nextLinkId = 4;
+
+        var frames = new List<GraphFrameView>
+        {
+            new()
+            {
+                Id = 1,
+                Title = "Generator",
+                X = 8f,
+                Y = 4f,
+                Width = 398f,
+                Height = 162f,
+                Color = new SKColor(0x38, 0x98, 0xEC),
+            },
+        };
+
+        var status = new Label
+        {
+            Text = "Drag nodes, drag sockets to connect, Alt+drag to cut wires, wheel to zoom, right/middle-drag to pan, F to fit.",
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+            WordWrap = true,
+        };
+
+        var graph = new NodeGraph
+        {
+            Height = 240f,
+            DrawNodeBody = (ctx, node, body) =>
+            {
+                if (node.Id != 3) return;
+                ctx.FillRoundRect(body, 4f, new SKColor(0x3B, 0x82, 0xF6));
+                var rightHalf = new Rect(body.X + body.Width * 0.5f, body.Y, body.Width * 0.5f, body.Height);
+                ctx.FillRoundRect(rightHalf, 4f, new SKColor(0xF5, 0x9E, 0x0B));
+                ctx.StrokeRoundRect(body, 4f, ctx.Theme.BorderSubtle, 1f);
+            },
+        };
+        graph.SetGraph(nodes, links, frames);
+
+        graph.NodesMoved += moves =>
+        {
+            status.Text = $"Moved {moves.Count} node(s)";
+        };
+
+        graph.LinkRequested += req =>
+        {
+            for (int i = links.Count - 1; i >= 0; i--)
+            {
+                if (links[i].ToNodeId == req.ToNodeId && links[i].ToPort == req.ToPort)
+                    links.RemoveAt(i);
+            }
+
+            links.Add(new GraphLinkView(nextLinkId++, req.FromNodeId, req.FromPort, req.ToNodeId, req.ToPort));
+            graph.SetGraph(nodes, links, frames);
+            status.Text = $"Connected {req.FromNodeId}.{req.FromPort} -> {req.ToNodeId}.{req.ToPort}";
+        };
+
+        graph.LinksCutRequested += cutIds =>
+        {
+            var cut = new HashSet<int>(cutIds);
+            links.RemoveAll(l => cut.Contains(l.Id));
+            graph.SetGraph(nodes, links, frames);
+            status.Text = $"Cut {cut.Count} link(s)";
+        };
+
+        graph.DeleteSelectedRequested += () =>
+        {
+            if (graph.SelectedLinkId is { } lid)
+            {
+                links.RemoveAll(l => l.Id == lid);
+                graph.ClearSelection();
+                graph.SetGraph(nodes, links, frames);
+                status.Text = $"Deleted link #{lid}";
+            }
+        };
+
+        var fitBtn = new Button("Fit All", () => graph.FitAll());
+        var snapToggle = new Checkbox(isChecked: false, label: "Snap");
+        snapToggle.CheckedChanged += v => graph.SnapToGrid = v;
+
+        return new Column(
+            new Row(fitBtn, snapToggle).WithSpacing(8f),
+            status,
+            graph
+        ).WithSpacing(8f);
     }
 
     // ── ColorSwatch & ColorPicker ─────────────────────────────────────────────
@@ -419,4 +749,153 @@ public class GraphicsExample : Widget
             BackgroundSource = t => t.Surface,
             CornerRadius     = 8f,
         };
+
+    // ── Ruler ─────────────────────────────────────────────────────────────────
+
+    private static Widget BuildRulerSection()
+    {
+        var status = new Label
+        {
+            Text = "Pan or zoom the viewport to sync both rulers. Drag out from either ruler strip to place a guide.",
+            Role = TextRole.Small,
+            ColorSource = t => t.OnSurfaceMuted,
+            WordWrap = true,
+        };
+
+        var topRuler = new Ruler(Orientation.Horizontal) { Grow = 1f };
+        var leftRuler = new Ruler(Orientation.Vertical) { VAlign = VAlign.Stretch };
+        var view = new RulerDemoViewport
+        {
+            Grow = 1f,
+            Height = 200f,
+            BackgroundSource = t => t.Background,
+            PanButtons = PointerButtons.Left | PointerButtons.Middle | PointerButtons.Right,
+        };
+        view.WithZoomRange(0.25f, 8f);
+        view.Fit(new Rect(0f, 0f, 300f, 160f), 20f);
+        topRuler.SetHighlightRange(40f, 220f);
+        leftRuler.SetHighlightRange(20f, 140f);
+
+        void SyncRulers()
+        {
+            topRuler.SyncView(view.PanX, view.Zoom);
+            leftRuler.SyncView(view.PanY, view.Zoom);
+        }
+
+        view.ViewChanged += SyncRulers;
+        view.PointerMoved += e =>
+        {
+            var (cx, cy) = view.ViewToContent(e.X, e.Y);
+            topRuler.CursorPosition = cx;
+            leftRuler.CursorPosition = cy;
+        };
+        view.PointerExited += _ =>
+        {
+            topRuler.CursorPosition = null;
+            leftRuler.CursorPosition = null;
+        };
+        SyncRulers();
+
+        topRuler.DragOutMoved += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (_, cy) = view.ViewToContent(lx, ly);
+            status.Text = e.IsInsideRuler ? "Drag down into the canvas to place a horizontal guide" : $"Placing horizontal guide at Y = {cy:0.#}";
+        };
+        topRuler.DragOutCompleted += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (_, cy) = view.ViewToContent(lx, ly);
+            if (!e.IsInsideRuler && view.LayoutBounds.Contains(lx, ly))
+            {
+                view.HorizontalGuides.Add(cy);
+                view.Invalidate();
+                status.Text = $"Placed horizontal guide at Y = {cy:0.#}";
+            }
+        };
+        leftRuler.DragOutMoved += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (cx, _) = view.ViewToContent(lx, ly);
+            status.Text = e.IsInsideRuler ? "Drag right into the canvas to place a vertical guide" : $"Placing vertical guide at X = {cx:0.#}";
+        };
+        leftRuler.DragOutCompleted += e =>
+        {
+            var (lx, ly) = view.PointFromWindow(e.WindowX, e.WindowY);
+            var (cx, _) = view.ViewToContent(lx, ly);
+            if (!e.IsInsideRuler && view.LayoutBounds.Contains(lx, ly))
+            {
+                view.VerticalGuides.Add(cx);
+                view.Invalidate();
+                status.Text = $"Placed vertical guide at X = {cx:0.#}";
+            }
+        };
+
+        var unitToggle = new ToggleGroup<string>()
+            .AddOption("px", "px")
+            .AddOption("%", "%")
+            .WithSelected("px")
+            .OnChange(u =>
+            {
+                if (u == "%")
+                {
+                    topRuler.SetUnitTransform(100f / 300f, 0f, "%");
+                    leftRuler.SetUnitTransform(100f / 160f, 0f, "%");
+                }
+                else
+                {
+                    topRuler.SetUnitTransform(1f, 0f, "");
+                    leftRuler.SetUnitTransform(1f, 0f, "");
+                }
+            });
+
+        var corner = new Label
+        {
+            Text = "0,0",
+            Role = TextRole.Small,
+            FontSize = 9f,
+            TextAlign = SKTextAlign.Center,
+            Width = Ruler.DefaultThickness,
+            Height = Ruler.DefaultThickness,
+            BackgroundSource = t => t.Surface,
+            ColorSource = t => t.OnSurfaceMuted,
+        };
+
+        var frame = new Column(
+            new Row(corner, topRuler),
+            new Row(leftRuler, view) { Grow = 1f }
+        );
+
+        return new Column(
+            status,
+            new Row(
+                unitToggle,
+                new Button("Clear guides", () =>
+                {
+                    view.HorizontalGuides.Clear();
+                    view.VerticalGuides.Clear();
+                    view.Invalidate();
+                    status.Text = "Cleared guides";
+                }).WithVariant(ButtonVariant.Secondary)
+            ).WithSpacing(10f),
+            frame
+        ).WithSpacing(10f);
+    }
+
+    private sealed class RulerDemoViewport : Viewport
+    {
+        public List<float> HorizontalGuides { get; } = [80f];
+        public List<float> VerticalGuides { get; } = [150f];
+
+        protected override void DrawContent(DrawContext ctx)
+        {
+            ctx.FillRoundRect(new Rect(40f, 20f, 180f, 120f), 6f, ctx.Theme.Primary.WithAlpha(0.18f));
+            ctx.StrokeRoundRect(new Rect(40f, 20f, 180f, 120f), 6f, ctx.Theme.Primary, 1.5f / Zoom);
+            SKColor guideColor = new(0x06, 0xB6, 0xD4);
+            foreach (float y in HorizontalGuides)
+                ctx.DrawLine(-10_000f, y, 10_000f, y, guideColor, 0f, SKStrokeCap.Butt);
+            foreach (float x in VerticalGuides)
+                ctx.DrawLine(x, -10_000f, x, 10_000f, guideColor, 0f, SKStrokeCap.Butt);
+        }
+    }
 }

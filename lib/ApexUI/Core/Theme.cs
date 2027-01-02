@@ -269,6 +269,25 @@ public sealed record Theme
     /// Left indent of a nested SubSection card.
     public float SubSectionIndent { get; init; } = 8f;
 
+    // ── Node graph ────────────────────────────────────────────────────────
+
+    /// Height of a NodeGraph node's header bar in graph units.
+    public float NodeHeaderHeight { get; init; } = 26f;
+    /// Height of each port row inside a NodeGraph node in graph units.
+    public float NodePortRowHeight { get; init; } = 22f;
+    /// Radius of a NodeGraph port socket in graph units.
+    public float NodePortRadius { get; init; } = 5f;
+    /// Base stroke width of NodeGraph wires in graph units.
+    public float NodeWireThickness { get; init; } = 2.25f;
+    /// Grid dot spacing in a NodeGraph canvas in graph units.
+    public float NodeGridSpacing { get; init; } = 24f;
+    /// Color of NodeGraph background grid dots. Derived: Border at 55%.
+    public SKColor NodeGridDot
+    {
+        get => field == SKColor.Empty ? Border.WithAlpha(0.55f) : field;
+        init;
+    }
+
     /// This theme with controls a finger can hit (about 44 units) and slightly larger text. Sizes that are
     /// already larger stay. UiHost.TouchSizes applies it on phones.
     public Theme WithTouchSizes() => this with

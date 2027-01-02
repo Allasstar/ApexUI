@@ -42,6 +42,42 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 - `KeyGesture.PrimaryModifier` is Command on iOS too.
 - 33 new tests, mostly `TouchTests` and `AdaptiveTests`.
 
+### WaveformView & LevelMeter
+- New `WaveformView`: 1D peak/envelope waveform display (bipolar or bottom-aligned bars, adaptive downsampling, optional selection highlight, playhead scrubbing via pointer or arrow keys, theme-aware colors, and zero-allocation redraws).
+- New `LevelMeter`: horizontal or vertical real-time bar meter with segmented or continuous rendering, configurable `WarningThreshold`/`DangerThreshold` coloring, optional `PeakHold` indicator, `Bind(Bindable<float>)`, and zero-allocation redraws.
+- Gallery: the Controls tab now includes interactive `LevelMeter` and `WaveformView` samples.
+- 8 new tests (`WaveformViewTests`, `LevelMeterTests`).
+
+### NodeGraph
+- New `NodeGraph` (`GraphNodeView`, `GraphPortView`, `GraphLinkView`, `GraphFrameView`, `GraphPortDirection`, `GraphPortShape`, `GraphPortRef`, `GraphNodeMove`, `GraphLinkRequest`, `GraphCanvasDrop`): generic interactive pan/zoom node-and-wire canvas with dot grid, backdrop frames, collapsible/mutable/error-highlighted/pinned node cards (`GraphNodeView.IsPinned`, `GraphPortView.IsPinned`) with header pin count badges and highlighted pinned ports, optional custom inline node body hook (`DrawNodeBody`), typed circle/square/diamond port sockets, cubic Bézier wires with `CanConnect` compatibility filtering and canvas wire-drop hooks (`LinkDroppedOnCanvas`), `Alt+LeftDrag`/`Ctrl+RightDrag` wire-cutting knife, marquee box selection, multi-node dragging with optional grid snap and right-click cancel, `FitAll`/`FrameNodes`, keyboard shortcuts (`Delete`, `Mod+A/C/V/D`, `F`, `M`, `Shift+A`, `Space`), new `Theme` node graph tokens, and cached-path frustum-culled redraws.
+- Gallery: the Graphics tab now includes an interactive `NodeGraph` sample.
+- 7 new tests (`NodeGraphTests`).
+
+### HistoryList
+- New `HistoryList` (`HistoryListItem`): virtualized chronological history timeline widget with a vertical node rail distinguishing past, current (accented & bold), future/redo (dimmed & hollow node), and pinned/saved states, right-aligned metadata subtitles and pill badges, automatic ellipsis truncation, mouse/keyboard (`Up`/`Down`/`Home`/`End`/`PageUp`/`PageDown`) step activation, scrollbar thumb dragging, and zero-allocation cached-blob redraws.
+- Gallery: the Data tab now includes an interactive `HistoryList` sample.
+- 5 new tests (`HistoryListTests`).
+
+### Ruler
+- New `Ruler` (`RulerDragEvent`): horizontal or vertical coordinate strip synchronized to `(Origin, Scale)` with adaptive `1, 2, 5 × 10^n` major/minor tick stepping, optional unit conversion (`UnitScale`, `UnitOffset`, `UnitSuffix`), selection range highlight, pointer cursor indicator tick, drag-out gesture events (`DragOutStarted`, `DragOutMoved`, `DragOutCompleted`, `DragOutCancelled` with right-click cancel), and zero-allocation cached-blob redraws.
+- Gallery: the Graphics tab now includes an interactive `Ruler` sample synced to a `Viewport`.
+- 6 new tests (`RulerTests`).
+
+### CommandPalette
+- New `CommandPalette` (`CommandPaletteItem`, `CommandPaletteMatcher`, `MatchBits`): modal searchable command launcher overlay with zero-allocation fuzzy subsequence matching (prefix, word-boundary, camelCase, and multi-token scoring), highlighted matched character spans, category pill and shortcut badge columns, keyboard navigation (`Up`/`Down`/`PageUp`/`PageDown`/`Enter`/`Escape` + optional `ToggleGesture`), virtualized scrollable results, `CanExecute` filtering, and MRU recency boosting.
+- Gallery: the Overlays tab now includes an interactive `CommandPalette` sample.
+- 6 new tests (`CommandPaletteTests`).
+
+### CurveGraph
+- New `CurveGraph` (`CurveSeries`, `CurvePoint`, `CurveInterpolation`, `CurvePointId`, `CurvePointMove`, `CurveTangentChange`): interactive 2D Bézier and keyframe spline editor with adaptive time/value grids, cached axis labels and curve paths, selectable points with drag-move (axis lock with Shift, cancel on right-click) and marquee selection, draggable incoming/outgoing cubic Bézier tangent handles, top easing preset bar (`Linear`, `Ease In`, `Ease Out`, `Ease In-Out`, `Back`, `Bounce`, `Hold`) and `Fit` view button, playhead scrubbing on the time header, wheel zoom (`Ctrl` X-only, `Shift` Y-only), middle/right-drag panning, double-click point insertion, and zero-allocation redraws.
+- Gallery: the Graphics tab now includes an interactive `CurveGraph` sample.
+- 5 new tests (`CurveGraphTests`).
+
+### TimelineView
+- New `TimelineView` (`TimelineTrack`, `TimelineKey`, `TimelineKeyId`, `TimelineKeyMove`, `TimelineTimeFormat`, `TimelineKeyShape`): generic dope-sheet timeline with an adaptive frame/second time ruler, interactive playhead scrubbing, work-area highlight, virtualized track rows with collapsible group headers and mute toggles, resizable track label gutter, diamond/square/circle keyframe selection and multi-key drag-move (with right-click cancel), marquee box select, Ctrl+wheel zoom around pointer, middle/right-drag panning, keyboard frame stepping, and zero-allocation redraws.
+- Gallery: the Data tab now includes an interactive `TimelineView` sample.
+- 7 new tests (`TimelineViewTests`).
+
 ### Desktop window placement and `SplitPanel.DragEnded`
 - `ApexUI.Desktop`: added `WindowPlacement(X, Y, Width, Height, IsMaximized)`, `DesktopPlatform.WithPlacement(WindowPlacement)` (restores position, logical size, and maximized state when visible on a connected monitor's work area), and `DesktopPlatform.Placement` (tracks the last normal bounds and maximized state, readable after `Run` returns).
 - `SplitPanel`: added `DragEnded` event so apps can persist split sizes once per drag instead of every frame.

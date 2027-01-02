@@ -72,8 +72,23 @@ public class ControlsExample : Widget
         var headingStatus = new Label { Text = "Heading: North", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
         heading.Changed += v => headingStatus.Text = $"Heading: {v}";
 
-        // ── ProgressBar ───────────────────────────────────────────────────────
+        // ── ProgressBar & LevelMeter / WaveformView ───────────────────────────
         var fill = new Bindable<float>(0.65f);
+        var wfPeaks = new float[64];
+        for (int i = 0; i < wfPeaks.Length; i++)
+        {
+            float u = i / (float)(wfPeaks.Length - 1);
+            wfPeaks[i] = MathF.Sin(u * MathF.PI) * (0.35f + 0.55f * MathF.Abs(MathF.Sin(i * 0.65f)));
+        }
+        var wfStatus = new Label { Text = "Playhead: 35%", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var waveform = new WaveformView
+        {
+            Height = 56f,
+            Peaks = wfPeaks,
+            Playhead = 0.35f,
+            SelectionStart = 0.2f,
+            SelectionEnd = 0.6f,
+        }.OnScrub(p => wfStatus.Text = $"Playhead: {MathF.Round(p * 100f):0}%");
 
         AddChild(new PaddingBox(
             new Column(
@@ -181,6 +196,20 @@ public class ControlsExample : Widget
                     MakeBarRow("Warning", new ProgressBar { Variant = ProgressBarVariant.Warning }.Bind(fill)),
                     MakeBarRow("Danger",  new ProgressBar { Variant = ProgressBarVariant.Danger  }.Bind(fill)),
                     new Slider().WithMin(0f).WithMax(1f).Bind(fill),
+                    new Separator { Margin = new Thickness(0, 4f) },
+                    new Label { Text = "LevelMeter (segmented & continuous with peak hold):", Bold = true },
+                    new Row(
+                        new Label { Text = "Segmented", Width = 80f, VAlign = VAlign.Center },
+                        new LevelMeter { Grow = 1f, PeakHold = 0.88f }.Bind(fill)
+                    ).WithSpacing(12f),
+                    new Row(
+                        new Label { Text = "Smooth", Width = 80f, VAlign = VAlign.Center },
+                        new LevelMeter { Grow = 1f, Segmented = false, PeakHold = 0.94f }.Bind(fill)
+                    ).WithSpacing(12f),
+                    new Separator { Margin = new Thickness(0, 4f) },
+                    new Label { Text = "WaveformView (interactive scrubbing & selection):", Bold = true },
+                    waveform,
+                    wfStatus,
                     new Separator { Margin = new Thickness(0, 4f) },
                     new Label { Text = "Horizontal, accent-colored and vertical separators:", WordWrap = true },
                     new Separator(),
