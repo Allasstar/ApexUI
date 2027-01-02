@@ -118,7 +118,7 @@ public sealed partial class UiHost
         float pillW = pad + size + gap + textW + t.SpacingSm;
         float pillH = size + pad * 2f;
 
-        var window = LogicalWindowSize;
+        var window = WindowSize;
         float offset = t.SpacingSm;
         float x = _pickX + offset;
         float y = _pickY + offset;

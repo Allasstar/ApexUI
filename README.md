@@ -60,6 +60,17 @@ dotnet run --project src/Gallery
 dotnet run --project src/Gallery.Web
 ```
 
+Or use the launcher, which also covers Android, iOS and packaging. Without arguments it opens a menu; on Windows start `dev.cmd`, on macOS double-click `dev.command`.
+
+```bash
+./dev.sh phone             # desktop Gallery in a phone-sized window
+./dev.sh setup android     # install the .NET workload, Android SDK and JDK
+./dev.sh android           # run on a connected device or an emulator
+./dev.sh ios               # run in the iOS Simulator (macOS with Xcode)
+./dev.sh package android   # .apk and .aab in publish/
+./dev.sh help
+```
+
 To use ApexUI in your own app, reference the backend you need (each brings in the platform-neutral `ApexUI` core library):
 
 ```xml
@@ -68,6 +79,10 @@ To use ApexUI in your own app, reference the backend you need (each brings in th
 
 <!-- WebAssembly -->
 <ProjectReference Include="path/to/ApexUI/lib/ApexUI.Web/ApexUI.Web.csproj" />
+
+<!-- Android (net10.0-android) and iOS (net10.0-ios) -->
+<ProjectReference Include="path/to/ApexUI/lib/ApexUI.Android/ApexUI.Android.csproj" />
+<ProjectReference Include="path/to/ApexUI/lib/ApexUI.iOS/ApexUI.iOS.csproj" />
 ```
 
 ---
@@ -96,6 +111,46 @@ new UiHost(platform)
 Each `Bind*` method wires a `Bindable<T>` to the matching host property, so changing the bindable at runtime updates the app instantly. All methods return `this` for chaining.
 
 Inside a widget, `Host` is the `UiHost` showing it (`null` until attached). Dialogs and overlays use it to open in the right window: `dialog.Show(Host!)`, `overlay.Open(Host!)`. `Host.Platform` exposes clipboard, cursor, timers, file dialogs, and window title.
+
+### Phones
+
+On Android and iOS the system starts the app, so the host is created in `Launch`:
+
+```csharp
+// Android
+[Activity(MainLauncher = true, Exported = true, Theme = "@android:style/Theme.Material.Light.NoActionBar",
+          ConfigurationChanges = HandledChanges, WindowSoftInputMode = SoftInput.AdjustResize)]
+public class MainActivity : ApexActivity
+{
+    protected override void Launch(AndroidPlatform platform) => new UiHost(platform).Run(new MyWidget());
+}
+
+// iOS, named in Info.plist (see src/Gallery.iOS)
+[Register("SceneDelegate")]
+public class SceneDelegate : ApexSceneDelegate
+{
+    protected override void Launch(IosPlatform platform) => new UiHost(platform).Run(new MyWidget());
+}
+```
+
+Fingers click, drag, scroll with momentum and pinch-zoom the same widgets a mouse uses; holding one still is a right click. The host keeps the app clear of the notch and system bars, scrolls the focused field above the keyboard, and uses larger controls (`TouchSizes`). `BackRequested` reports the Android Back button. Saving files and picking folders are not available on phones yet.
+
+### Adaptive UI
+
+```csharp
+// Another layout per window width: Compact (< 600), Medium, Expanded (840+). Shared widgets keep their state.
+new Adaptive(size => size == WindowClass.Compact ? BuildPhone() : BuildDesktop())
+
+// A row that becomes a column when it gets less than 480
+new Row(preview, settings).WithStackBelow(480)
+
+// A value per width
+int columns = Host!.WindowClass.Select(compact: 1, medium: 2, expanded: 4);
+
+// Platform checks, for system features
+if (AppPlatform.IsMobile) HideExportButton();
+switch (AppPlatform.Kind) { case PlatformKind.Android: /* ... */ break; }
+```
 
 ### Widget lifecycle
 
@@ -253,6 +308,7 @@ host.UnhandledKeyUp     += e => EndHeldMode(e);         // releases no widget ha
 | `Grid` | Columns and rows sized `Auto`, `Fixed(px)`, or `Star(factor)`, with `colSpan`/`rowSpan` |
 | `Canvas` | Explicit coordinates or anchored `RectSlot` (parent `Anchor`, child `Pivot`, per-axis `Custom`/`Fill`/`Wrap`, `Insets`) |
 | `SplitPanel` | Two panes with a draggable, collapsible divider and min/max size constraints |
+| `Adaptive` | Different content per window width (`WindowClass`); widgets shared between variants keep their state |
 
 Every widget also supports `Margin`, `Padding`, `Width`/`Height`, `Min…`/`Max…`, `HAlign`/`VAlign`, and `AspectRatio`. Layout is cached per branch.
 
@@ -317,7 +373,9 @@ protected override void DrawCore(DrawContext ctx)
 ## Project structure
 
 ```
-ApexUI.sln
+ApexUI.sln                ← core, desktop, web, tests
+ApexUI.Mobile.sln         ← Android and iOS (need the android / ios workloads)
+dev.sh, dev.cmd, dev.command ← launcher: run, build, package, test, setup
 Directory.Build.props     ← shared settings (net10.0, nullable, warnings as errors)
 ARCHITECTURE.md           ← internals & design notes
 UPDATE.md                 ← changelog, including API breaks
@@ -325,16 +383,20 @@ docs/screenshots/         ← Gallery screenshots for README
 lib/                      ← library projects only
   ApexUI/                 ← platform-neutral framework (SkiaSharp only)
     Core/                 ← Widget, UiHost, IPlatform, Theme, Bindable, DrawContext, CommandManager
-    Layout/               ← Column, Row, Stack, PaddingBox, Wrap, Grid, Canvas, SplitPanel, Spacer
+    Layout/               ← Column, Row, Stack, PaddingBox, Wrap, Grid, Canvas, SplitPanel, Spacer, Adaptive
     Widgets/              ← all built-in widgets
     Extensions/           ← SKColor helpers
   ApexUI.Desktop/         ← desktop backend (Silk.NET window, OpenGL surface, native dialogs)
   ApexUI.Web/             ← WebAssembly backend (WebGL2 + 2D Canvas fallback, browser input & clipboard)
+  ApexUI.Android/         ← Android backend (OpenGL ES, activity, keyboard)
+  ApexUI.iOS/             ← iOS backend (Metal, scene delegate, keyboard)
 src/                      ← apps and examples using ApexUI
   Gallery/                ← desktop demo app showcasing every widget
-    Examples/             ← 9 grouped tabs (Counter, Controls, Inputs, Layout, Data, Graphics, Overlays, System, Settings)
+    Examples/             ← 10 pages (Counter, Controls, Inputs, Layout, Adaptive, Data, Graphics, Overlays, System, Settings)
   Gallery.Web/            ← WebAssembly demo app sharing the same Gallery examples
-tests/ApexUI.Tests/       ← xUnit tests (512+ headless tests, no window needed)
+  Gallery.Android/        ← the same on Android
+  Gallery.iOS/            ← the same on iOS
+tests/ApexUI.Tests/       ← xUnit tests (560+ headless tests, no window needed)
 ```
 
 ---
@@ -351,7 +413,9 @@ Layout tests call `Measure` / `Arrange` directly. Input, focus, and render-loop 
 
 ## Distribution
 
-The desktop Gallery includes self-contained publish profiles in `src/Gallery/Gallery.csproj`:
+`./dev.sh package <target>` puts a Release build in `publish/`: `windows`, `linux`, `macos` (`.app`), `web` (static site), `android` (`.apk`, `.aab`), `ios` (`.ipa`, needs a signing certificate). The Android files are signed with the debug key; Google Play needs your own.
+
+The desktop Gallery also includes self-contained publish profiles in `src/Gallery/Gallery.csproj`:
 
 | Profile | Command | Output | Size |
 |---------|---------|--------|------|
@@ -363,9 +427,9 @@ The desktop Gallery includes self-contained publish profiles in `src/Gallery/Gal
 
 ## Tech stack
 
-- [SkiaSharp](https://github.com/mono/SkiaSharp): 2D GPU rendering (OpenGL & WebGL2)
+- [SkiaSharp](https://github.com/mono/SkiaSharp): 2D GPU rendering (OpenGL, OpenGL ES, WebGL2, Metal)
 - [Silk.NET](https://github.com/dotnet/Silk.NET): cross-platform desktop windowing & input (GLFW)
-- .NET 10 / C# 14 (Desktop & WebAssembly)
+- .NET 10 / C# 14 (Desktop, WebAssembly, Android & iOS)
 
 ## License
 

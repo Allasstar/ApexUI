@@ -1,0 +1,128 @@
+namespace ApexUI.iOS;
+
+internal static class IosKeys
+{
+    public static KeyModifiers Modifiers(UIKeyModifierFlags flags)
+    {
+        var modifiers = KeyModifiers.None;
+        if ((flags & UIKeyModifierFlags.Shift) != 0)     modifiers |= KeyModifiers.Shift;
+        if ((flags & UIKeyModifierFlags.Control) != 0)   modifiers |= KeyModifiers.Control;
+        if ((flags & UIKeyModifierFlags.Alternate) != 0) modifiers |= KeyModifiers.Alt;
+        if ((flags & UIKeyModifierFlags.Command) != 0)   modifiers |= KeyModifiers.Super;
+        return modifiers;
+    }
+
+    /// Whether the key writes a character.
+    public static bool Types(Key key) => key
+        is (>= Key.A and <= Key.D9) or Key.Space
+        or (>= Key.Apostrophe and <= Key.GraveAccent)
+        or (>= Key.Keypad0 and <= Key.KeypadEqual);
+
+    public static Key Map(UIKeyboardHidUsage code) => code switch
+    {
+        UIKeyboardHidUsage.KeyboardA => Key.A,
+        UIKeyboardHidUsage.KeyboardB => Key.B,
+        UIKeyboardHidUsage.KeyboardC => Key.C,
+        UIKeyboardHidUsage.KeyboardD => Key.D,
+        UIKeyboardHidUsage.KeyboardE => Key.E,
+        UIKeyboardHidUsage.KeyboardF => Key.F,
+        UIKeyboardHidUsage.KeyboardG => Key.G,
+        UIKeyboardHidUsage.KeyboardH => Key.H,
+        UIKeyboardHidUsage.KeyboardI => Key.I,
+        UIKeyboardHidUsage.KeyboardJ => Key.J,
+        UIKeyboardHidUsage.KeyboardK => Key.K,
+        UIKeyboardHidUsage.KeyboardL => Key.L,
+        UIKeyboardHidUsage.KeyboardM => Key.M,
+        UIKeyboardHidUsage.KeyboardN => Key.N,
+        UIKeyboardHidUsage.KeyboardO => Key.O,
+        UIKeyboardHidUsage.KeyboardP => Key.P,
+        UIKeyboardHidUsage.KeyboardQ => Key.Q,
+        UIKeyboardHidUsage.KeyboardR => Key.R,
+        UIKeyboardHidUsage.KeyboardS => Key.S,
+        UIKeyboardHidUsage.KeyboardT => Key.T,
+        UIKeyboardHidUsage.KeyboardU => Key.U,
+        UIKeyboardHidUsage.KeyboardV => Key.V,
+        UIKeyboardHidUsage.KeyboardW => Key.W,
+        UIKeyboardHidUsage.KeyboardX => Key.X,
+        UIKeyboardHidUsage.KeyboardY => Key.Y,
+        UIKeyboardHidUsage.KeyboardZ => Key.Z,
+        UIKeyboardHidUsage.Keyboard0 => Key.D0,
+        UIKeyboardHidUsage.Keyboard1 => Key.D1,
+        UIKeyboardHidUsage.Keyboard2 => Key.D2,
+        UIKeyboardHidUsage.Keyboard3 => Key.D3,
+        UIKeyboardHidUsage.Keyboard4 => Key.D4,
+        UIKeyboardHidUsage.Keyboard5 => Key.D5,
+        UIKeyboardHidUsage.Keyboard6 => Key.D6,
+        UIKeyboardHidUsage.Keyboard7 => Key.D7,
+        UIKeyboardHidUsage.Keyboard8 => Key.D8,
+        UIKeyboardHidUsage.Keyboard9 => Key.D9,
+        UIKeyboardHidUsage.KeyboardF1 => Key.F1,
+        UIKeyboardHidUsage.KeyboardF2 => Key.F2,
+        UIKeyboardHidUsage.KeyboardF3 => Key.F3,
+        UIKeyboardHidUsage.KeyboardF4 => Key.F4,
+        UIKeyboardHidUsage.KeyboardF5 => Key.F5,
+        UIKeyboardHidUsage.KeyboardF6 => Key.F6,
+        UIKeyboardHidUsage.KeyboardF7 => Key.F7,
+        UIKeyboardHidUsage.KeyboardF8 => Key.F8,
+        UIKeyboardHidUsage.KeyboardF9 => Key.F9,
+        UIKeyboardHidUsage.KeyboardF10 => Key.F10,
+        UIKeyboardHidUsage.KeyboardF11 => Key.F11,
+        UIKeyboardHidUsage.KeyboardF12 => Key.F12,
+        UIKeyboardHidUsage.KeyboardSpacebar => Key.Space,
+        UIKeyboardHidUsage.KeyboardReturnOrEnter => Key.Enter,
+        UIKeyboardHidUsage.KeyboardTab => Key.Tab,
+        UIKeyboardHidUsage.KeyboardDeleteOrBackspace => Key.Backspace,
+        UIKeyboardHidUsage.KeyboardDeleteForward => Key.Delete,
+        UIKeyboardHidUsage.KeyboardEscape => Key.Escape,
+        UIKeyboardHidUsage.KeyboardInsert => Key.Insert,
+        UIKeyboardHidUsage.KeyboardLeftArrow => Key.Left,
+        UIKeyboardHidUsage.KeyboardRightArrow => Key.Right,
+        UIKeyboardHidUsage.KeyboardUpArrow => Key.Up,
+        UIKeyboardHidUsage.KeyboardDownArrow => Key.Down,
+        UIKeyboardHidUsage.KeyboardHome => Key.Home,
+        UIKeyboardHidUsage.KeyboardEnd => Key.End,
+        UIKeyboardHidUsage.KeyboardPageUp => Key.PageUp,
+        UIKeyboardHidUsage.KeyboardPageDown => Key.PageDown,
+        UIKeyboardHidUsage.KeyboardCapsLock => Key.CapsLock,
+        UIKeyboardHidUsage.KeyboardScrollLock => Key.ScrollLock,
+        UIKeyboardHidUsage.KeyboardPrintScreen => Key.PrintScreen,
+        UIKeyboardHidUsage.KeyboardPause => Key.Pause,
+        UIKeyboardHidUsage.KeyboardQuote => Key.Apostrophe,
+        UIKeyboardHidUsage.KeyboardComma => Key.Comma,
+        UIKeyboardHidUsage.KeyboardHyphen => Key.Minus,
+        UIKeyboardHidUsage.KeyboardPeriod => Key.Period,
+        UIKeyboardHidUsage.KeyboardSlash => Key.Slash,
+        UIKeyboardHidUsage.KeyboardSemicolon => Key.Semicolon,
+        UIKeyboardHidUsage.KeyboardEqualSign => Key.Equal,
+        UIKeyboardHidUsage.KeyboardOpenBracket => Key.LeftBracket,
+        UIKeyboardHidUsage.KeyboardBackslash => Key.Backslash,
+        UIKeyboardHidUsage.KeyboardCloseBracket => Key.RightBracket,
+        UIKeyboardHidUsage.KeyboardGraveAccentAndTilde => Key.GraveAccent,
+        UIKeyboardHidUsage.KeypadPeriod => Key.KeypadDecimal,
+        UIKeyboardHidUsage.KeypadSlash => Key.KeypadDivide,
+        UIKeyboardHidUsage.KeypadAsterisk => Key.KeypadMultiply,
+        UIKeyboardHidUsage.KeypadHyphen => Key.KeypadSubtract,
+        UIKeyboardHidUsage.KeypadPlus => Key.KeypadAdd,
+        UIKeyboardHidUsage.KeypadEnter => Key.KeypadEnter,
+        UIKeyboardHidUsage.KeypadEqualSign => Key.KeypadEqual,
+        UIKeyboardHidUsage.KeyboardLeftShift => Key.ShiftLeft,
+        UIKeyboardHidUsage.KeyboardRightShift => Key.ShiftRight,
+        UIKeyboardHidUsage.KeyboardLeftControl => Key.ControlLeft,
+        UIKeyboardHidUsage.KeyboardRightControl => Key.ControlRight,
+        UIKeyboardHidUsage.KeyboardLeftAlt => Key.AltLeft,
+        UIKeyboardHidUsage.KeyboardRightAlt => Key.AltRight,
+        UIKeyboardHidUsage.KeyboardLeftGui => Key.SuperLeft,
+        UIKeyboardHidUsage.KeyboardRightGui => Key.SuperRight,
+        UIKeyboardHidUsage.Keypad0 => Key.Keypad0,
+        UIKeyboardHidUsage.Keypad1 => Key.Keypad1,
+        UIKeyboardHidUsage.Keypad2 => Key.Keypad2,
+        UIKeyboardHidUsage.Keypad3 => Key.Keypad3,
+        UIKeyboardHidUsage.Keypad4 => Key.Keypad4,
+        UIKeyboardHidUsage.Keypad5 => Key.Keypad5,
+        UIKeyboardHidUsage.Keypad6 => Key.Keypad6,
+        UIKeyboardHidUsage.Keypad7 => Key.Keypad7,
+        UIKeyboardHidUsage.Keypad8 => Key.Keypad8,
+        UIKeyboardHidUsage.Keypad9 => Key.Keypad9,
+        _ => Key.Unknown,
+    };
+}

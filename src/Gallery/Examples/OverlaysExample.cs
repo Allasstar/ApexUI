@@ -155,11 +155,11 @@ public class OverlaysExample : Widget
                 // ── ContextMenu & MenuButton ──────────────────────────────────
                 new Label { Text = "ContextMenu & MenuButton", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Right-click the box below. Check items stay synced across opens." },
+                    new Label { Text = "Right-click the box below, or hold a finger on it. Check items stay synced across opens.", WordWrap = true },
                     contextPanel,
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "MenuButton — click or focus + Down to open. Pen and picked shapes stay latched:" },
-                    new Row(new Tooltip(pen, "Pen"), new Tooltip(shapes, "Shapes"), file, menuLog).WithSpacing(8f)
+                    new Label { Text = "MenuButton — click or focus + Down to open. Pen and picked shapes stay latched:", WordWrap = true },
+                    new Wrap(new Tooltip(pen, "Pen"), new Tooltip(shapes, "Shapes"), file, menuLog).WithSpacing(8f, 6f)
                 ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
@@ -167,14 +167,14 @@ public class OverlaysExample : Widget
                 // ── Tooltip & Toast ───────────────────────────────────────────
                 new Label { Text = "Tooltip & Toast", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Hover either button to see a tooltip (0.6 s delay):" },
-                    new Row(tooltipBelow, tooltipAbove).WithSpacing(12f),
+                    new Label { Text = "Hover either button to see a tooltip (0.6 s delay):", WordWrap = true },
+                    new Wrap(tooltipBelow, tooltipAbove).WithSpacing(12f, 8f),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Toast — non-interactive notification at the bottom or top of the window:" },
-                    new Row(
+                    new Label { Text = "Toast — non-interactive notification at the bottom or top of the window:", WordWrap = true },
+                    new Wrap(
                         new Button("Show bottom toast", () => bottomToast.Show(Host!, $"Message {++toastCount}")),
                         new Button("Show top toast",    () => topToast.Show(Host!, $"Message {++toastCount}")).WithVariant(ButtonVariant.Secondary)
-                    ).WithSpacing(8f)
+                    ).WithSpacing(8f, 8f)
                 ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
@@ -182,11 +182,11 @@ public class OverlaysExample : Widget
                 // ── Raw Overlay ───────────────────────────────────────────────
                 new Label { Text = "Overlay", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Low-level Overlay primitive for custom modal dialogs and anchored popups:" },
-                    new Row(
+                    new Label { Text = "Low-level Overlay primitive for custom modal dialogs and anchored popups:", WordWrap = true },
+                    new Wrap(
                         new Button("Open Modal Overlay").OnPress(() => modalOverlay.Open(Host!)),
                         popupAnchor
-                    ).WithSpacing(12f)
+                    ).WithSpacing(12f, 8f)
                 ).WithSpacing(10f))
 
             ).WithSpacing(16f),

@@ -12,6 +12,12 @@ public abstract class LinearPanel : Widget
 
     public Orientation Orientation { get; }
 
+    /// A horizontal panel offered less width than this stacks its children in a column instead (0 = never).
+    /// It follows the space the panel gets, not the window: a narrow side pane stacks on a wide screen too.
+    public float StackBelow { get; set => SetLayoutProperty(ref field, value); }
+
+    private bool _stacked;
+
     /// Gap between neighbouring children. Until set, SpacingSource, else DefaultSpacing (0 unless a subclass takes it from the theme).
     public float Spacing
     {
@@ -25,10 +31,11 @@ public abstract class LinearPanel : Widget
 
     protected virtual float DefaultSpacing(Theme theme) => 0f;
 
-    private bool Horizontal => Orientation == Orientation.Horizontal;
+    private bool Horizontal => Orientation == Orientation.Horizontal && !_stacked;
 
     protected override Size MeasureCore(Size available)
     {
+        _stacked = available.Width < StackBelow;
         float availMain  = Horizontal ? available.Width  : available.Height;
         float availCross = Horizontal ? available.Height : available.Width;
         (float main, float cross, _) = MeasureChildren(availMain, availCross);

@@ -44,6 +44,39 @@ internal sealed class TestPlatform(int pixelWidth = 800, int pixelHeight = 600, 
     public void Press(float x, float y)   => Listener.PointerDown(x, y, PointerButton.Left, KeyModifiers.None);
     public void Release(float x, float y) => Listener.PointerUp(x, y, PointerButton.Left, KeyModifiers.None);
 
+    public void Touch(TouchPhase phase, float x, float y, int id = 0) => Listener.Touch(id, phase, x, y);
+
+    public void Tap(float x, float y)
+    {
+        Touch(TouchPhase.Began, x, y);
+        Touch(TouchPhase.Ended, x, y);
+    }
+
+    /// Drags a finger in steps of 16 ms and leaves it down.
+    public void Swipe(float x0, float y0, float x1, float y1, int steps = 8)
+    {
+        Touch(TouchPhase.Began, x0, y0);
+        for (int i = 1; i <= steps; i++)
+        {
+            Advance(TimeSpan.FromMilliseconds(16));
+            Touch(TouchPhase.Moved, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+        }
+    }
+
+    public bool PrefersTouch { get; init; }
+    public KeyboardOptions? Keyboard { get; private set; }
+    public int KeyboardShows { get; private set; }
+    public SKColor BackgroundColor { get; private set; }
+
+    public void ShowKeyboard(KeyboardOptions options)
+    {
+        Keyboard = options;
+        KeyboardShows++;
+    }
+
+    public void HideKeyboard() => Keyboard = null;
+    public void SetBackgroundColor(SKColor color) => BackgroundColor = color;
+
     public void Key(Key key, KeyModifiers modifiers = KeyModifiers.None)
     {
         Listener.KeyDown(key, modifiers);

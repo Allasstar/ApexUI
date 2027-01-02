@@ -100,13 +100,13 @@ public class GraphicsExample : Widget
                 Text     = "Hairline grid drawn in content space stays 1 device pixel wide at any zoom. Hosted widgets redraw via transform without re-layout and still receive clicks.",
                 WordWrap = true,
             },
-            new Row(
+            new Wrap(
                 new Button("Zoom out", () => view.ZoomAtCenter(1f / 1.25f)).WithVariant(ButtonVariant.Secondary),
                 new Button("Zoom in",  () => view.ZoomAtCenter(1.25f)).WithVariant(ButtonVariant.Secondary),
                 new Button("Fit",      () => view.Fit(ViewportContentArea, 16f)),
                 zoomLabel,
                 clicks
-            ).WithSpacing(10f),
+            ).WithSpacing(10f, 8f),
             view
         ).WithSpacing(10f);
     }
@@ -207,7 +207,7 @@ public class GraphicsExample : Widget
             ).WithSpacing(16f, 8f),
             new Separator { Margin = new Thickness(0, 4f) },
             new Label { Text = "Inline ColorPicker — try the eyedropper (click anywhere in the window; Escape cancels). Finished edits populate Recent:", WordWrap = true },
-            new Row(inline, inlineHex).WithSpacing(16f)
+            new Wrap(inline, inlineHex).WithSpacing(16f, 8f)
         ).WithSpacing(10f);
 
         static Widget Captioned(string caption, Widget swatch)
@@ -257,7 +257,7 @@ public class GraphicsExample : Widget
 
         return new Column(
             new Label { Text = "Drag on the sphere: angle around centre is azimuth, distance from rim is elevation. Arrow keys step by 5°.", WordWrap = true },
-            new Row(direction, new Column(directionLabel, committedLabel) { Spacing = 4f, VAlign = VAlign.Center }, largeDirection).WithSpacing(16f),
+            new Wrap(direction, new Column(directionLabel, committedLabel) { Spacing = 4f, VAlign = VAlign.Center }, largeDirection).WithSpacing(16f, 8f),
             new Label { Text = "Elevation comparison (80°, 45°, 10° from upper-left):", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted },
             new Row(
                 new DirectionPicker().WithDirection(225f, 80f),
@@ -283,7 +283,7 @@ public class GraphicsExample : Widget
         var nineSliceImage = Image.FromBitmap(CreateNineSliceFrameBitmap())
             .WithSize(260, 84)
             .WithNineSlice(nineSliceInset, nineSliceFill, nineSliceScale);
-        var nineSliceStatus = new Label { Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
+        var nineSliceStatus = new Label { WordWrap = true, Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted };
         void SyncNineSlice()
         {
             nineSliceImage.NineSlice = new NineSlice(nineSliceInset, nineSliceFill, nineSliceScale);
@@ -301,7 +301,7 @@ public class GraphicsExample : Widget
                     new Toggle(false, "Smoothing").OnChange(v => pixelImage.Smoothing = v)
                 ).WithSpacing(6f)
             ).WithSpacing(20f, 12f),
-            new Row(
+            new Wrap(
                 new Toggle(true, "Show images").OnChange(v =>
                 {
                     rasterImage.IsVisible = v;
@@ -315,7 +315,7 @@ public class GraphicsExample : Widget
                     stretchStatus.Text  = $"Stretch: {stretch}";
                 }),
                 stretchStatus
-            ).WithSpacing(16f),
+            ).WithSpacing(16f, 8f),
             new Separator { Margin = new Thickness(0, 4f) },
             new Label { Text = "9-Slice Image", Bold = true },
             nineSliceImage,

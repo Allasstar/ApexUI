@@ -7,7 +7,7 @@ public enum ScrollDirection { Vertical, Horizontal, Both }
 /// Wheel events bubble up from any child to this widget.
 /// Content is laid out once at its unscrolled position and moved by ChildTransform,
 /// so scrolling redraws without a layout pass.
-public class Scroll : Widget
+public class Scroll : Widget, ITouchScrollable
 {
     private const float WheelSpd = 40f;
 
@@ -48,6 +48,16 @@ public class Scroll : Widget
         };
         if (moved) e.Handled = true;
     }
+
+    public bool CanScroll(Axes axis)
+    {
+        var vp = Viewport(LayoutBounds.Width, LayoutBounds.Height);
+        return (axis & Axes.Vertical)   != 0 && HasV && _content.DesiredSize.Height > vp.Height
+            || (axis & Axes.Horizontal) != 0 && HasH && _content.DesiredSize.Width  > vp.Width;
+    }
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy)
+        => (HasH && ScrollBy(vertical: false, -dx)) | (HasV && ScrollBy(vertical: true, -dy));
 
     protected override void OnPointerPressed(PointerEventArgs e)
     {

@@ -379,6 +379,7 @@ public class ColorPicker : Widget
         {
             Picker = picker;
             Cursor = CursorShape.Crosshair;
+            TouchDrag = Axes.Both;
         }
 
         protected override void OnPointerPressed(PointerEventArgs e)

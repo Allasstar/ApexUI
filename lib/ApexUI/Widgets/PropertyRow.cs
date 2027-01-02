@@ -23,6 +23,8 @@ public class PropertyRow : Widget
         {
             _scrubTarget = nf;
             Label.Cursor = CursorShape.ResizeHorizontal;
+            Label.TouchDrag = Axes.Horizontal;
+            Label.PointerCaptureLost += EndScrub;
         }
 
         AlignLabelTop = control is PropertyStack;
@@ -121,18 +123,17 @@ public class PropertyRow : Widget
     {
         if (!_scrubbing || _scrubTarget is null) return;
         e.Handled = true;
+        EndScrub();
+    }
+
+    private void EndScrub()
+    {
+        if (!_scrubbing || _scrubTarget is null) return;
         _scrubbing = false;
         _scrubTarget.EndExternalScrub();
     }
 
-    protected override void OnDetached()
-    {
-        if (_scrubbing && _scrubTarget is not null)
-        {
-            _scrubbing = false;
-            _scrubTarget.EndExternalScrub();
-        }
-    }
+    protected override void OnDetached() => EndScrub();
 
     private (float LabelW, float ControlW) SplitWidths(float totalWidth, float gap)
     {

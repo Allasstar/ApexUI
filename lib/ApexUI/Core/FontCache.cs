@@ -163,7 +163,16 @@ public sealed class FontCache : IDisposable
     private static SKTypeface? TryLoadSystemTypeface(string family, bool bold)
     {
         var typeface = SKTypeface.FromFamilyName(family, bold ? SKFontStyle.Bold : SKFontStyle.Normal);
-        if (typeface is not null && typeface.GlyphCount > 0)
+        // Android answers a family it does not have with its default font, always in the regular weight.
+        if (bold && typeface is { IsBold: false } && typeface.FamilyName != family)
+        {
+            typeface.Dispose();
+            typeface = SKTypeface.FromFamilyName(null, SKFontStyle.Bold);
+        }
+        // A browser has no system fonts: Skia answers every name with its built-in monospace font,
+        // which would hide the fonts set with RegisterDefault.
+        bool isStandIn = OperatingSystem.IsBrowser() && typeface is not null && typeface.FamilyName != family;
+        if (!isStandIn && typeface is not null && typeface.GlyphCount > 0)
             return typeface;
 
         typeface?.Dispose();

@@ -66,6 +66,11 @@ public abstract partial class Widget
         Host = null;
     }
 
+    internal void DetachIfOrphaned()
+    {
+        if (Host is not null && Parent?.Host != Host) DetachFromHost();
+    }
+
     private sealed class Subscription(Widget owner, Action subscribe, Action unsubscribe, Action pushCurrent) : IDisposable
     {
         private bool _connected;

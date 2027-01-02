@@ -7,8 +7,8 @@ namespace ApexUI.Core;
 ///   new KeyGesture(Key.F)          // F with no modifiers
 public readonly record struct KeyGesture(Key Key, KeyModifiers Modifiers = KeyModifiers.None)
 {
-    /// Command on macOS, Control elsewhere.
-    public static KeyModifiers PrimaryModifier { get; } = OperatingSystem.IsMacOS() ? KeyModifiers.Super : KeyModifiers.Control;
+    /// Command on macOS and iOS, Control elsewhere.
+    public static KeyModifiers PrimaryModifier { get; } = AppPlatform.IsMacOS || AppPlatform.IsIOS ? KeyModifiers.Super : KeyModifiers.Control;
 
     public bool Matches(KeyEventArgs e) => e.Key == Key && e.Modifiers == Modifiers;
 
@@ -43,9 +43,9 @@ public readonly record struct KeyGesture(Key Key, KeyModifiers Modifiers = KeyMo
     {
         string text = "";
         if ((Modifiers & KeyModifiers.Control) != 0) text += "Ctrl+";
-        if ((Modifiers & KeyModifiers.Alt) != 0)     text += OperatingSystem.IsMacOS() ? "Option+" : "Alt+";
+        if ((Modifiers & KeyModifiers.Alt) != 0)     text += PrimaryModifier == KeyModifiers.Super ? "Option+" : "Alt+";
         if ((Modifiers & KeyModifiers.Shift) != 0)   text += "Shift+";
-        if ((Modifiers & KeyModifiers.Super) != 0)   text += OperatingSystem.IsMacOS() ? "Cmd+" : "Win+";
+        if ((Modifiers & KeyModifiers.Super) != 0)   text += PrimaryModifier == KeyModifiers.Super ? "Cmd+" : "Win+";
         return text + KeyName(Key);
     }
 

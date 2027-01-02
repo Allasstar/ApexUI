@@ -11,8 +11,14 @@ Folder rule: **`lib/` holds library projects only** (one subfolder per project: 
 | `lib/ApexUI/Widgets/` | `ApexUI` | `ApexUI.Widgets` |
 | `lib/ApexUI/Extensions/` | `ApexUI` | `ApexUI.Extensions` |
 | `lib/ApexUI.Desktop/` | `ApexUI.Desktop` (Silk.NET backend) | `ApexUI.Desktop` |
+| `lib/ApexUI.Web/` | `ApexUI.Web` (WebAssembly backend) | `ApexUI.Web` |
+| `lib/ApexUI.Android/` | `ApexUI.Android` (net10.0-android backend) | `ApexUI.Android` |
+| `lib/ApexUI.iOS/` | `ApexUI.iOS` (net10.0-ios backend) | `ApexUI.iOS` |
 | `tests/ApexUI.Tests/` | `ApexUI.Tests` (xUnit) | `ApexUI.Tests` |
 | `src/Gallery/Examples/` | `Gallery` (exe) | `ApexUI.Gallery.Examples` |
+| `src/Gallery.Web/`, `src/Gallery.Android/`, `src/Gallery.iOS/` | the same examples on the other platforms, started with `GalleryApp.Run(host)` | `ApexUI.Gallery` |
+
+`ApexUI.sln`: core, desktop, web, tests. `ApexUI.Mobile.sln`: Android and iOS (need the `android` / `ios` workloads). Keep mobile projects out of `ApexUI.sln`.
 
 `lib/ApexUI/GlobalUsings.cs` imports all `ApexUI.*` + `SkiaSharp` inside the library only. Consumers (Gallery, tests, apps) declare their own usings.
 
@@ -22,7 +28,7 @@ Folder rule: **`lib/` holds library projects only** (one subfolder per project: 
 2. **Demo code → `src/Gallery/`**. Every widget appears there with its main states.
 3. **New namespace folder in `lib/ApexUI/`**: add `global using ApexUI.NewNs;` to `lib/ApexUI/GlobalUsings.cs` and to the Gallery's and tests' `GlobalUsings.cs`.
 4. **NuGet**: framework deps in `lib/ApexUI/ApexUI.csproj` with exact versions; app-only deps in the app's project.
-5. **Examples → `src/Gallery/Examples/`**: one `Widget` subclass per file, named `<Topic>Example`, all state via constructor closures.
+5. **Examples → `src/Gallery/Examples/`**: one `Widget` subclass per file, named `<Topic>Example`, all state via constructor closures. Every page has to fit a 390-wide phone: `Wrap`, `WithStackBelow`, `SideBySide`, `WordWrap` or `Adaptive` instead of wide rows (`GallerySmokeTests` checks it).
 6. **Tests** for layout, input routing and state changes go in `tests/ApexUI.Tests/`. Layout can be tested without a window.
 7. **`UPDATE.md`**: every addition, change and API break gets an entry.
 
@@ -38,7 +44,7 @@ Folder rule: **`lib/` holds library projects only** (one subfolder per project: 
 | `CountingBox(w, h)` | counts `Measures`, `Arranges`, `Draws`; `Resize(w, h)` invalidates layout |
 | `TestPanel` | container with public `Add`/`Remove` |
 | `TransformPanel` | container with a settable `ChildTransform` |
-| `TestPlatform.Show(root, w, h, dpi)` | `(UiHost, TestPlatform)`; `Click/Move/Press/Release/Key/Type`, `Listener.*` for raw events, `Render()` (dispose the bitmap), `Advance(time)` runs timers, `FramesRequested`, `RenderAndCountRequests()`, `Cursor` |
+| `TestPlatform.Show(root, w, h, dpi)` | `(UiHost, TestPlatform)`; `Click/Move/Press/Release/Key/Type`, `Listener.*` for raw events, `Render()` (dispose the bitmap), `Advance(time)` runs timers, `FramesRequested`, `RenderAndCountRequests()`, `Cursor`; fingers: `Tap`, `Swipe` (leaves the finger down), `Touch(phase, x, y, id)`; `Keyboard`, `KeyboardShows`, `BackgroundColor`; `new TestPlatform { PrefersTouch = true }` |
 | `TestCanvas.Draw(widget, w, h, theme)` | off-screen layout and draw |
 | `TestCanvas.MinAllocatedBytes(action)` | bytes allocated after warm-up; assert 0 for hot paths |
 
@@ -46,6 +52,23 @@ Folder rule: **`lib/` holds library projects only** (one subfolder per project: 
 - Input, focus, invalidation: `TestPlatform.Show`. Positions are surface pixels; `Render()` first when the test needs layout to have run.
 - Tests see the library's internals (`InternalsVisibleTo`), e.g. `Widget.IsLayoutDirty`.
 - New block → tests for its layout, input and state changes. Bug fix → regression test.
+
+---
+
+## Dev launcher
+
+`dev.sh` (menu without arguments; `dev.cmd` / `dev.command` start it on Windows / macOS). Bash 3.2 compatible, LF line endings.
+
+```
+./dev.sh run [desktop|phone|web|android|ios]      phone: desktop app in a phone-sized window; android: device or emulator; ios: Simulator
+./dev.sh build [all|desktop|web|android|ios|mobile]
+./dev.sh package [windows|macos|linux|web|web-aot|android|ios|all|<rid>]   → publish/ (git-ignored)
+./dev.sh test [-f <filter>]
+./dev.sh setup <web|android|ios>                  installs the workload, and the Android SDK + JDK
+-r Release, -s <id> device, --aot
+```
+
+Making or running an iOS app needs a Mac with Xcode; elsewhere the iOS projects only compile.
 
 ---
 
@@ -156,6 +179,11 @@ event Action<PointerEventArgs>? PointerEntered, PointerExited;   // per widget i
 event Action? GotFocus, LostFocus, PointerCaptureLost;
 protected virtual void DrawFocusRing(DrawContext ctx);   // drawn when focused from the keyboard; override to change or hide
 // Built-in widgets override the On… methods; set e.Handled only for what the widget acts on.
+// A finger arrives as the same events with Kind = Touch: press and click after a tap, press and moves for a drag, right click for a hold.
+Axes TouchDrag;   // directions a finger drags this widget in, where an ancestor would otherwise scroll (None, Horizontal, Vertical, Both)
+protected internal virtual Axes TouchDragAt(float x, float y);   // per point
+protected internal virtual bool DragsAfterHold;                  // a finger rests first, then drags (reorderable rows)
+virtual KeyboardOptions KeyboardOptions;   // on-screen keyboard while focused and EditsText; (KeyboardKind Kind = Text, IsMultiLine, IsPassword)
 // Event args objects are reused by the host: read them during the call, never store them.
 
 enum HAlign          { Left, Center, Right, Stretch }
@@ -197,6 +225,18 @@ UiHost BindTheme(Bindable<string>)      // name in Themes
 UiHost BindDarkMode(Bindable<bool>)     // dark or light variant of that name
 UiHost BindFontFamily(Bindable<string>) // overrides the selected theme's FontFamily
 
+// Window and phone (UiHost.Window.cs). Logical units.
+WindowClass WindowClass { get; }   // Compact < 600 ≤ Medium < 840 ≤ Expanded
+event Action<WindowClass>? WindowClassChanged;  Size WindowSize { get; }
+bool      PrefersTouch { get; }          // phone, tablet, or a browser on one
+bool      TouchSizes { get; set; }       // selected theme through Theme.WithTouchSizes(); default PrefersTouch
+Thickness SafeArea { get; }              // system bars, notch
+float     KeyboardHeight { get; }        // on-screen keyboard; the focused field is scrolled above it
+bool      AvoidSafeArea { get; set; }    // default true: root stays in ContentArea; overlays always do
+Rect      ContentArea { get; }
+event Action<BackEventArgs>? BackRequested;   // Back with no popup to close; set Handled, else the app is left
+PointerKind PointerKind { get; }         // latest pointer event: Mouse or Touch
+
 void RequestAnimationFrame(Action<TimeSpan> callback)   // once, before the next frame; re-request to animate. Cache the delegate.
 // Frames are drawn only when something invalidates; an idle window renders nothing.
 
@@ -236,9 +276,33 @@ static KeyGesture Parse(string) / bool TryParse(string, out KeyGesture)   // Mod
 static KeyModifiers PrimaryModifier;  bool Matches(KeyEventArgs);  string ToString()   // "Ctrl+Shift+Z"
 ```
 
+### `AppPlatform`, `WindowClass` · `lib/ApexUI/Core/`
+
+```csharp
+static class AppPlatform   // what the app runs on, for system features; use WindowClass for layout
+PlatformKind Kind (Windows | MacOS | Linux | Web | Android | iOS)
+bool IsWindows, IsMacOS, IsLinux, IsWeb, IsAndroid, IsIOS;  bool IsDesktop, IsMobile (Android or iOS app, not a browser)
+T windowClass.Select<T>(compact, medium, expanded)
+```
+
+### `Adaptive` · `lib/ApexUI/Layout/Adaptive.cs`
+
+```csharp
+Adaptive(Func<WindowClass, Widget> build)   // runs build again when the window class changes; Widget? Content
+// Widgets reused by several variants move over with state, focus and images. Built for Expanded until shown.
+```
+
+### `ITouchScrollable`, `ITouchZoomable` · `lib/ApexUI/Core/Touch.cs`
+
+```csharp
+bool CanScroll(Axes axis);  bool ScrollByTouch(float dx, float dy)   // false = nothing moved, an ancestor gets it
+void ZoomByTouch(float x, float y, float factor, float dx, float dy)
+// Implemented by Scroll, VirtualList, TextArea, Viewport. UiHost adds momentum.
+```
+
 ### `IPlatform` · `lib/ApexUI/Core/IPlatform.cs`
 
-The only seam to the OS. Nothing outside `lib/ApexUI.Desktop/` may reference Silk.NET.
+The only seam to the OS. Nothing outside `lib/ApexUI.Desktop/` may reference Silk.NET; Android and UIKit types stay in their own backend.
 
 ```csharp
 void Run(IPlatformListener listener)   // call listener.Resize before the first Render
@@ -247,6 +311,9 @@ TimeSpan Now { get; }          // monotonic clock (same as Render's frameTime); 
 float ResizeFrameRate { get; set; }   // redraws/s during a user resize, 0 = after it ends; desktop draws from the size callbacks
 void SetTitle(string title)
 string? GetClipboardText(); void SetClipboardText(string)
+bool HasClipboardText   // without reading it: phones notify the user about a read
+bool PrefersTouch => false; void ShowKeyboard(KeyboardOptions) { }; void HideKeyboard() { }   // typed text comes back as TextEntered, Backspace and Enter as KeyDown
+void SetBackgroundColor(SKColor) { }   // behind the app, for readable system bar icons
 byte[]? GetClipboardImage() => null   // encoded picture (desktop: Windows "PNG" format, else the screenshot bitmap as PNG)
 void SetCursor(CursorShape)
 IDisposable StartTimer(TimeSpan interval, Action tick)   // UI thread; dispose to stop
@@ -263,7 +330,9 @@ IGpuWorker? GpuWorker => null   // GPU context on its own thread; made on first 
 
 // IPlatformListener: Resize, Render(SKCanvas, TimeSpan frameTime), PointerMove/Down/Up(…, KeyModifiers), Wheel(dx, dy, KeyModifiers),
 //                    KeyDown/KeyUp(Key, KeyModifiers) (a backend with RepeatsKeys sends KeyDown again while held), TextEntered(string),
-//                    FilesDropped(x, y, paths) (default no-op), Close
+//                    FilesDropped(x, y, paths) (default no-op), Close,
+//                    Touch(id, TouchPhase, x, y) (Began | Moved | Ended | Cancelled; not also as PointerDown),
+//                    InsetsChanged(left, top, right, bottom, keyboardHeight), bool Back() (false = leave the app)
 // Resize(pixelWidth, pixelHeight, dpiScale). Sizes and pointer positions are surface pixels; UiHost converts to logical units.
 // Everything above the platform (layout, drawing, fonts, input) is in logical units.
 ```
@@ -274,6 +343,14 @@ IGpuWorker? GpuWorker => null   // GPU context on its own thread; made on first 
 DesktopPlatform(string title = "ApexUI App", int width = 900, int height = 600)
 DesktopPlatform WithIcon(string path)   // .svg / .ico / raster; call before Run()
 DesktopPlatform WithResizeFrameRate(float fps)   // same as UiHost.ResizeFrameRate
+```
+
+### `ApexActivity`, `ApexSceneDelegate` · `lib/ApexUI.Android/`, `lib/ApexUI.iOS/`
+
+```csharp
+abstract class ApexActivity : Activity { protected abstract void Launch(AndroidPlatform platform); }        // ConfigurationChanges = HandledChanges
+abstract class ApexSceneDelegate : UIResponder { protected abstract void Launch(IosPlatform platform); }    // named in Info.plist
+// Launch creates the UiHost and calls Run, which returns at once. SaveFileAsync and PickFolderAsync return null on both.
 ```
 
 ---
@@ -301,7 +378,7 @@ abstract class InputEventArgs { Widget Source; bool Handled; KeyModifiers Modifi
 abstract class PositionedEventArgs : InputEventArgs { float X, Y; float WindowX, WindowY; }
 // X, Y: in the receiving widget's layout space (re-mapped while bubbling past a ChildTransform).
 // WindowX, WindowY: logical window coordinates (open overlays with these).
-sealed class PointerEventArgs : PositionedEventArgs { PointerButton Button; int ClickCount; }
+sealed class PointerEventArgs : PositionedEventArgs { PointerButton Button; int ClickCount; PointerKind Kind; }   // Mouse | Touch
 sealed class WheelEventArgs   : PositionedEventArgs { float DeltaX, DeltaY; }   // notches; +DeltaY = up
 sealed class KeyEventArgs       { Key Key; bool IsRepeat; }
 sealed class TextInputEventArgs { string Text; }
@@ -332,7 +409,8 @@ abstract class LinearPanel : Widget { Orientation Orientation { get; }  float Sp
 // Spacing: SpacingSource(theme), else DefaultSpacing(Theme), until set
 // Children get their desired length along the line and the full thickness across it; leftover length goes
 // to children with Grow > 0 in proportion. Subclasses: Row, Column, RadioGroup<T>, Tabs' bar.
-Row(params Widget[] children)    Row Add(Widget)    Row WithSpacing(float)
+// float StackBelow: a horizontal panel offered less width than this stacks its children (0 = never)
+Row(params Widget[] children)    Row Add(Widget)    Row WithSpacing(float)    Row WithStackBelow(float width)
 Column(params Widget[] children) Column Add(Widget) Column WithSpacing(float)
 Spacer(float grow = 1f)          // empty, not hit-testable, Grow = grow
 ```
@@ -391,7 +469,8 @@ Scrim, Shadow (+ float ShadowBlur, ShadowOffsetY)
 FocusRing* (+ float FocusRingWidth), Selection*, Knob
 ScrollbarTrack*, ScrollbarThumb*, ScrollbarThumbActive* (+ float ScrollbarSize, ScrollbarMinThumb)
 
-string FontFamily   // "Segoe UI"
+string FontFamily   // default Theme.SystemFontFamily: the phone's font on Android and iOS, else "Segoe UI"
+Theme  WithTouchSizes()   // larger controls and text for fingers; new control sizes need an entry here
 float  FontSizeSmall, FontSizeBody, FontSizeSubheading, FontSizeHeading, FontSizeTitle, LineHeight (multiplier)
 float  FontSize(TextRole role)   // enum TextRole { Body, Small, Subheading, Heading, Title }; Label.Role
                                  // Label.FontSizeSource (Func<Theme, float>) wins over FontSize and Role
@@ -533,6 +612,7 @@ Viewport(Widget? content = null)   // children: natural size at the content orig
 protected virtual void DrawContent(DrawContext ctx)   // content space; stroke width 0 = one device pixel at any zoom
 float PanX, PanY, Zoom;  Rect ViewRect;  Transform2D ViewTransform;  bool IsPanning
 float MinZoom = 0.1, MaxZoom = 10, WheelZoomStep = 1.15
+bool  TouchPans = true                       // one finger pans; false leaves it to the content. Two fingers always pan and zoom
 PointerButtons PanButtons = Middle | Right   // [Flags] None, Left, Right, Middle
 CursorShape PanCursor = Move                 // while a drag pans; Cursor comes back after
 void SetView(float panX, float panY, float zoom);  void PanBy(float dx, float dy)
@@ -807,6 +887,7 @@ float PositionX, PositionY; HAlign ContentHAlign; VAlign ContentVAlign   // with
 bool IsModal (backdrop Scrim); bool DismissOnClickOutside = true; event Action? Closed
 bool ClickThrough   // non-modal: presses outside Content reach the widgets below; with DismissOnClickOutside they also close it
 Func<Widget?, bool>? KeepOpenOnPress   // ClickThrough: true keeps it open for a press on that widget
+protected virtual Rect PlacementArea(Rect contentArea)   // where Content may go; default all of UiHost.ContentArea
 void Open(UiHost host) / Open(Widget anchor, OverlayAnchor edge = BelowAnchor); void Close(); void Detach()
 ```
 

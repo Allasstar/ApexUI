@@ -1,17 +1,9 @@
 using ApexUI.Desktop;
 using ApexUI.Gallery.Examples;
 
-var platform = new DesktopPlatform("ApexUI Demo", 900, 700).WithIcon("res/ApexIcon.svg");
-// Keeps the tab bar and the widest examples usable.
-platform.SetMinimumSize(640, 480);
-var host     = new UiHost(platform);
-// Registered before the Settings tab lists the theme names.
-SolAndLunaTheme.Register(host.Themes);
+// "--phone" opens a phone-sized window, to see the small layout without a phone.
+bool phone = args.Contains("--phone");
 
-var example = new TabsExample(host.Themes);
-host.BindFontFamily(example.FontFamily)
-    .BindUiScale(example.Scale)
-    .BindResizeFrameRate(example.ResizeFrameRate)
-    .BindTheme(example.Preset)
-    .BindDarkMode(example.DarkMode)
-    .Run(example);
+var platform = new DesktopPlatform("ApexUI Demo", phone ? 390 : 900, phone ? 844 : 700).WithIcon("res/ApexIcon.svg");
+platform.SetMinimumSize(320, 480);
+GalleryApp.Run(new UiHost(platform));

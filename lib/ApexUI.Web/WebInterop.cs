@@ -27,6 +27,22 @@ internal static partial class WebInterop
         [JSMarshalAs<JSType.Function<JSType.String, JSType.Number>>] Action<string, int> onPaste,
         [JSMarshalAs<JSType.Function<JSType.Boolean, JSType.String>>] Func<bool, string?> onCopyOrCut);
 
+    [JSImport("prefersTouch", ModuleName)]
+    internal static partial bool PrefersTouch();
+
+    /// onTouch packs the finger's id above the two bits of TouchPhase. onInsets: the on-screen keyboard's height in surface pixels.
+    [JSImport("setTouchHandlers", ModuleName)]
+    internal static partial void SetTouchHandlers(
+        int handle,
+        [JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, double, double> onTouch,
+        [JSMarshalAs<JSType.Function<JSType.Number>>] Action<double> onInsets);
+
+    [JSImport("showKeyboard", ModuleName)]
+    internal static partial void ShowKeyboard(int handle, string inputMode, bool isMultiLine, bool isPassword);
+
+    [JSImport("hideKeyboard", ModuleName)]
+    internal static partial void HideKeyboard(int handle);
+
     [JSImport("setDropHandlers", ModuleName)]
     internal static partial void SetDropHandlers(
         int handle,

@@ -11,28 +11,20 @@ public class DataExample : Widget
 
                 // ── ListView & TreeView side by side ──────────────────────────
                 new Label { Text = "ListView & TreeView", Bold = true, Role = TextRole.Heading },
-                MakeCard(new Grid()
-                    .DefineColumns(GridLength.Star(), GridLength.Star())
-                    .WithSpacing(20f, 8f)
-                    .Add(BuildListView(), 0, 0)
-                    .Add(BuildTreeView(), 1, 0)),
+                MakeCard(new SideBySide(BuildListView(), BuildTreeView())),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
                 // ── Inspector lists: ReorderList & FoldList ───────────────────
                 new Label { Text = "ReorderList & FoldList", Bold = true, Role = TextRole.Heading },
-                MakeCard(new Grid()
-                    .DefineColumns(GridLength.Star(), GridLength.Star())
-                    .WithSpacing(20f, 8f)
-                    .Add(BuildReorderList(), 0, 0)
-                    .Add(BuildFoldList(), 1, 0)),
+                MakeCard(new SideBySide(BuildReorderList(), BuildFoldList())),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
                 // ── VirtualList — 2,000 rows ──────────────────────────────────
                 new Label { Text = "VirtualList — 2,000 Rows", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Only rows in the visible viewport are built, laid out and drawn. Scroll to verify." },
+                    new Label { Text = "Only rows in the visible viewport are built, laid out and drawn. Scroll to verify.", WordWrap = true },
                     BuildLargeVirtualList(),
                     new Label { Text = "2,000 items · ~10 rows rendered at a time", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted }
                 ).WithSpacing(8f)),
@@ -319,18 +311,17 @@ public class DataExample : Widget
             });
 
         return new Column(
-            new Label { Text = "VirtualList reacts to ObservableList.Changed — add, remove or clear items live:" },
+            new Label { Text = "VirtualList reacts to ObservableList.Changed — add, remove or clear items live:", WordWrap = true },
             input.WithSubmit(_ => AddItem()),
-            new Row(
+            new Wrap(
                 new Button("Add").OnPress(AddItem),
                 new Button("Remove last").WithVariant(ButtonVariant.Secondary).OnPress(() =>
                 {
                     if (items.Count > 0) items.RemoveAt(items.Count - 1);
                 }),
                 new Button("Clear all").WithVariant(ButtonVariant.Ghost).OnPress(() => items.Clear()),
-                new Spacer(),
                 countLbl
-            ).WithSpacing(8f),
+            ).WithSpacing(8f, 8f),
             list
         ).WithSpacing(10f);
     }

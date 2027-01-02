@@ -37,6 +37,8 @@ public class NumberField : Widget
     public NumberField(string caption = "", float value = 0f)
     {
         _caption = new Label { Text = caption, ColorSource = t => t.OnSurfaceMuted, VAlign = VAlign.Center, Cursor = CursorShape.ResizeHorizontal, IsVisible = !string.IsNullOrEmpty(caption) };
+        _caption.TouchDrag = Axes.Horizontal;
+        _caption.PointerCaptureLost += () => { if (_scrubbing) EndScrub(); };
         _input = new TextInput { Grow = 1f }.AsFloat();
         _input.MinWidth = 40f;
         _input.Submitted += _ => CommitText();

@@ -4,7 +4,9 @@
 
 ```
 ApexUI/
-├── ApexUI.sln
+├── ApexUI.sln                     ← core, desktop, web, tests
+├── ApexUI.Mobile.sln              ← Android and iOS
+├── dev.sh, dev.cmd, dev.command   ← launcher: run, build, package, test, setup
 ├── Directory.Build.props          ← shared build settings
 ├── lib/                           ← library projects only
 │   ├── ApexUI/                    ← platform-neutral framework library (ApexUI.csproj)
@@ -12,18 +14,22 @@ ApexUI/
 │   │   ├── Layout/                ← LinearPanel (Row, Column), Stack, PaddingBox, Spacer, Grid, Wrap, Canvas
 │   │   ├── Widgets/               ← Label, Button, TextInput, Scroll, Dropdown, Tabs, Dialog, ...
 │   │   └── Extensions/            ← C# 14 extension members on SKColor
-│   └── ApexUI.Desktop/            ← desktop backend: DesktopPlatform (the only code that uses Silk.NET)
+│   ├── ApexUI.Desktop/            ← desktop backend: DesktopPlatform (the only code that uses Silk.NET)
+│   ├── ApexUI.Web/                ← WebAssembly backend: WebPlatform, apexui.js
+│   ├── ApexUI.Android/            ← Android backend: ApexActivity, AndroidPlatform
+│   └── ApexUI.iOS/                ← iOS backend: ApexSceneDelegate, IosPlatform
 ├── src/                           ← apps and examples that use ApexUI
-│   └── Gallery/                   ← demo app (Program.cs + Examples/)
+│   ├── Gallery/                   ← demo app (Program.cs + Examples/)
+│   └── Gallery.Web, .Android, .iOS  ← the same examples on the other platforms
 └── tests/ApexUI.Tests/            ← xUnit tests
 ```
 
 ## Host and platform
 
 ```
-IPlatform (DesktopPlatform, later a web backend)
+IPlatform (DesktopPlatform, WebPlatform, AndroidPlatform, IosPlatform)
     window, GPU surface, frame requests, raw input, clipboard, cursor, timers, file dialogs
-        │  IPlatformListener: Resize, Render(canvas), PointerMove/Down/Up, Wheel, KeyDown/Up, TextEntered, Close
+        │  IPlatformListener: Resize, Render(canvas), PointerMove/Down/Up, Wheel, KeyDown/Up, TextEntered, Touch, InsetsChanged, Back, Close
         ▼
 UiHost (platform-neutral)
     root widget tree, overlays, layout, drawing, input routing (hover, capture, focus, keys), theme, fonts
@@ -74,6 +80,22 @@ handles `Wheel` only when it actually scrolled, a `TextInput` leaves Tab, Up/Dow
   shape; the captured widget's cursor wins, then the hovered chain's, deepest first.
 - One event-argument object per kind is reused for every event, so routing allocates nothing. Handlers must
   not keep it.
+
+### Touch
+
+Backends send raw fingers; `UiHost.Touch.cs` decides what each one is, so all platforms feel the same. The press
+is held back until the finger is lifted (tap), rests (press, then a right click or a hold-drag) or moves past a few
+units. When it moves, `UiHost` walks up from the widget under it: the first one that drags that way
+(`TouchDragAt`) gets the press and moves, the first `ITouchScrollable` that can move scrolls, and keeps going after
+a quick release. Two fingers go to the nearest `ITouchZoomable`. Widgets see ordinary pointer events with
+`Kind = Touch`.
+
+### Window, safe area and keyboard
+
+`UiHost.Window.cs` holds what an app adapts to. `WindowClass` follows the window's logical width; `Adaptive` rebuilds
+its content when it changes. While it does, widgets leaving the tree are collected and detached only if nothing took
+them over, so a widget used in both variants keeps its images, focus and subscriptions. The root is arranged in
+`ContentArea`, the window without system bars and the keyboard; the theme's `Background` fills the rest.
 
 ## The three-pass model
 
@@ -186,8 +208,8 @@ public class Meter : Widget
 | What | Why |
 |------|-----|
 | Value animator on `RequestAnimationFrame` | Smooth hover and press transitions |
-| File dialogs in `DesktopPlatform` | `OpenFileAsync` / `SaveFileAsync` are declared but not implemented |
-| Web backend | A second `IPlatform` for WebAssembly and the browser canvas |
+| Saving files and picking folders on phones | `SaveFileAsync` and `PickFolderAsync` return `null` on Android and iOS |
+| Composed text on iOS | Chinese, Japanese and Korean keyboards need `IUITextInput`; `HostView` has only `IUIKeyInput` |
 
 ## C# 14 features used and why
 
@@ -203,5 +225,6 @@ public class Meter : Widget
 ```bash
 dotnet run --project src/Gallery              # debug build, opens the Gallery
 dotnet run --project src/Gallery -c Release   # optimized
+./dev.sh                                      # menu with every platform
 dotnet test                                       # run ApexUI.Tests
 ```

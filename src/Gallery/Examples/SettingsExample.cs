@@ -6,7 +6,7 @@ public class SettingsExample : Widget
 {
     public Bindable<float>  Scale      { get; } = new(1f);
     public Bindable<bool>   DarkMode   { get; } = new(false);
-    public Bindable<string> FontFamily { get; } = new("Segoe UI");
+    public Bindable<string> FontFamily { get; } = new(Theme.SystemFontFamily);
     public Bindable<string> Preset     { get; }
     public Bindable<float>  ResizeFrameRate { get; } = new(60f);
 
@@ -64,6 +64,7 @@ public class SettingsExample : Widget
     private Widget BuildFontDropdown()
     {
         var dd = new Dropdown<string>().WithPlaceholder("Select font…");
+        if (!Fonts.Contains(Theme.SystemFontFamily)) dd.AddItem(Theme.SystemFontFamily, "System");
         foreach (var f in Fonts) dd.AddItem(f, f);
         dd.Bind(FontFamily);
         return dd;
@@ -73,7 +74,7 @@ public class SettingsExample : Widget
         => new Column([new Label { Text = title, Bold = true, Role = TextRole.Subheading }, .. rows]).WithSpacing(12f);
 
     private static Widget Row(string label, Widget control)
-        => new Column(new Label { Text = label }, control).WithSpacing(4f);
+        => new Column(new Label { Text = label, WordWrap = true }, control).WithSpacing(4f);
 
     private static bool InRange(string s, float min, float max)
         => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)

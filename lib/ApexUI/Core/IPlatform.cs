@@ -27,6 +27,9 @@ public interface IPlatform
     string? GetClipboardText();
     void SetClipboardText(string text);
 
+    /// Whether GetClipboardText would return text. Phones tell the user when an app reads the clipboard, not for this.
+    bool HasClipboardText => !string.IsNullOrEmpty(GetClipboardText());
+
     /// A picture on the clipboard as encoded image bytes (PNG, or another format Skia decodes), or null when there
     /// is none or the platform cannot read pictures. Desktop reads them on Windows; a screenshot comes back as PNG.
     byte[]? GetClipboardImage() => null;
@@ -72,6 +75,18 @@ public interface IPlatform
     /// Asks the user for a folder. Completes with null when cancelled. Code awaiting it continues on the UI thread.
     Task<string?> PickFolderAsync(string title);
 
+    /// Whether fingers are the main way to point: a phone or a tablet, or a browser on one.
+    bool PrefersTouch => false;
+
+    /// Opens the on-screen keyboard for the field that took focus, or switches the open one to these options.
+    /// What is typed comes back as TextEntered, and as KeyDown for Backspace and Enter.
+    void ShowKeyboard(KeyboardOptions options) { }
+
+    void HideKeyboard() { }
+
+    /// The color behind the app, whenever it changes, so system bars drawn over it can keep readable icons.
+    void SetBackgroundColor(SKColor color) { }
+
     /// The smallest size the user can resize the window to, in logical units (0 = no limit on that side).
     /// It follows the display's scale. Safe to call at any time, also before Run and during layout.
     void SetMinimumSize(float width, float height);
@@ -88,6 +103,13 @@ public interface IPlatformListener
     void PointerMove(float x, float y, KeyModifiers modifiers);
     void PointerDown(float x, float y, PointerButton button, KeyModifiers modifiers);
     void PointerUp(float x, float y, PointerButton button, KeyModifiers modifiers);
+    /// A finger, from Began to Ended or Cancelled under the same id. UiHost turns fingers into presses, clicks,
+    /// scrolling, zooming and, held still, a right click; do not send the same finger as PointerDown too.
+    void Touch(int id, TouchPhase phase, float x, float y) { }
+    /// Surface pixels covered at each edge by system bars or a notch, and by the on-screen keyboard at the bottom.
+    void InsetsChanged(float left, float top, float right, float bottom, float keyboardHeight) { }
+    /// The system's Back button or gesture. False when nothing in the app used it: leave the app.
+    bool Back() => false;
     /// Deltas in wheel notches; positive deltaY scrolls up. Applies at the last PointerMove position.
     void Wheel(float deltaX, float deltaY, KeyModifiers modifiers);
     /// A platform that repeats keys itself (RepeatsKeys) sends it again for each auto-repeat while a key is held;

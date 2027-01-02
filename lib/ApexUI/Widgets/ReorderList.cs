@@ -95,6 +95,8 @@ public class ReorderList : Widget
 
     // ── Input ─────────────────────────────────────────────────────────────────
 
+    protected internal override Axes TouchDragAt(float x, float y) => GripIndexAt(x, y) >= 0 ? Axes.Vertical : Axes.None;
+
     // Only the grip starts a drag: the rest of the header folds, and the body's own fields keep their presses.
     protected override void OnPointerPressed(PointerEventArgs e)
     {

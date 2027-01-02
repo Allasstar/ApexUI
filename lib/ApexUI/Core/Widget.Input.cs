@@ -29,6 +29,20 @@ public abstract partial class Widget
     /// True for widgets that take typed text (TextInput). App-wide single-key shortcuts stay quiet while one has focus.
     public virtual bool EditsText => false;
 
+    /// The on-screen keyboard a phone opens while this widget has focus. Used when EditsText is true.
+    public virtual KeyboardOptions KeyboardOptions => default;
+
+    /// Directions a finger starting on this widget drags it in, instead of scrolling an ancestor that could scroll
+    /// that way. Needed only where the two compete: a finger no ancestor scrolls for always reaches the widget.
+    public Axes TouchDrag { get; set; }
+
+    /// TouchDrag for a finger starting at (x, y), in this widget's layout space.
+    protected internal virtual Axes TouchDragAt(float x, float y) => TouchDrag;
+
+    /// True when a finger has to rest here before it drags (rows of a list that also scrolls).
+    /// Lifting it without moving is then the right click that a resting finger otherwise sends at once.
+    protected internal virtual bool DragsAfterHold => false;
+
     /// Pointer shape while the pointer is over this widget (or while it has capture).
     /// Null uses the parent's cursor; the root default is an arrow.
     public CursorShape? Cursor

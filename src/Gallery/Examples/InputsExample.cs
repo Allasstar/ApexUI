@@ -124,7 +124,7 @@ public class InputsExample : Widget
                         .WithLines(3, 6)
                         .WithValue("First line\nSecond line")),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Row(new Label { Text = "EditableLabel:", Width = 130f, VAlign = VAlign.Center }, editable, editableStatus).WithSpacing(12f)
+                    new Row(new Label { Text = "EditableLabel:", Width = 130f, VAlign = VAlign.Center }, editable, editableStatus).WithSpacing(12f).WithStackBelow(410f)
                 ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
@@ -154,18 +154,20 @@ public class InputsExample : Widget
                 // ── NumberInput & NumberField ─────────────────────────────────
                 new Label { Text = "NumberInput & NumberField", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "NumberInput — integer (0..20), synced float (0..1) and unconstrained pair:", Bold = true },
+                    new Label { Text = "NumberInput — integer (0..20), synced float (0..1) and unconstrained pair:", WordWrap = true, Bold = true },
                     new Row(new NumberInput { Width = 150f }.WithMin(0).WithMax(20).BindInt(quantity), qtyLabel).WithSpacing(12f),
                     new Row(
                         new NumberInput(0.85f) { Width = 150f }.WithMin(0f).WithMax(1f).WithStep(0.05f).WithFormat("F2").Bind(opacity),
                         new Slider().WithMin(0f).WithMax(1f).WithStep(0.05f).Bind(opacity)
                     ).WithSpacing(12f),
-                    new Row(
-                        new Label { Text = "Low:",  Width = 36f, VAlign = VAlign.Center },
-                        new NumberInput(0f) { Width = 140f }.WithStep(5f).Bind(low),
-                        new Label { Text = "High:", Width = 40f, VAlign = VAlign.Center },
-                        new NumberInput(100f) { Width = 140f }.WithStep(5f).Bind(high)
-                    ).WithSpacing(8f),
+                    new Wrap(
+                        new Row(
+                            new Label { Text = "Low:", Width = 40f, VAlign = VAlign.Center },
+                            new NumberInput(0f) { Width = 140f }.WithStep(5f).Bind(low)).WithSpacing(8f),
+                        new Row(
+                            new Label { Text = "High:", Width = 40f, VAlign = VAlign.Center },
+                            new NumberInput(100f) { Width = 140f }.WithStep(5f).Bind(high)).WithSpacing(8f)
+                    ).WithSpacing(8f, 8f),
                     new Separator { Margin = new Thickness(0, 4f) },
                     new Label { Text = "NumberField — drag caption to scrub (Shift ×10), type values, cycle units, or show Mixed:", Bold = true, WordWrap = true },
                     new Wrap(
@@ -179,8 +181,8 @@ public class InputsExample : Widget
                     ).WithSpacing(8f, 8f),
                     new Row(
                         new NumberField("Opacity", 0.85f) { Width = 180f }.WithRange(0f, 1f).WithStep(0.01f).Bind(opacity),
-                        new Label { Text = "shares its value with the NumberInput and Slider above", VAlign = VAlign.Center, ColorSource = t => t.OnSurfaceMuted }
-                    ).WithSpacing(8f)
+                        new Label { Text = "shares its value with the NumberInput and Slider above", WordWrap = true, VAlign = VAlign.Center, ColorSource = t => t.OnSurfaceMuted }
+                    ).WithSpacing(8f).WithStackBelow(560f)
                 ).WithSpacing(10f)),
 
                 new Separator { Margin = new Thickness(0, 4f) },
@@ -190,11 +192,11 @@ public class InputsExample : Widget
                 MakeCard(new Column(
                     new Row(fruitDropdown, fruitStatus).WithSpacing(16f),
                     new Row(searchableDropdown, cityStatus).WithSpacing(16f),
-                    new Row(previewDropdown, previewStatus).WithSpacing(16f),
+                    new Wrap(previewDropdown, previewStatus).WithSpacing(16f, 6f),
                     new Separator { Margin = new Thickness(0, 4f) },
                     BuildLiveDropdown(),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "SwatchGrid — responsive visual tile picker:", Bold = true },
+                    new Label { Text = "SwatchGrid — responsive visual tile picker:", WordWrap = true, Bold = true },
                     swatchGrid,
                     gridStatus
                 ).WithSpacing(10f)),
@@ -225,8 +227,8 @@ public class InputsExample : Widget
             .Bind(selected);
 
         return new Column(
-            new Label { Text = "Live Dropdown bound to ObservableList<string>:", Bold = true },
-            new Row(dropdown, selLbl, new Spacer(), countLbl).WithSpacing(12f),
+            new Label { Text = "Live Dropdown bound to ObservableList<string>:", WordWrap = true, Bold = true },
+            new Wrap(dropdown, selLbl, countLbl).WithSpacing(12f, 6f),
             new Row(
                 new Button("+ Add item").OnPress(() =>
                 {
@@ -285,13 +287,13 @@ public class InputsExample : Widget
             label: "Reset section");
 
         return new Column(
-            new Label { Text = "Right-click any control, its label, or the section header to reset to default. Reset is disabled when already at the default.", WordWrap = true },
+            new Label { Text = "Right-click (or hold a finger on) any control, its label, or the section header to reset to default. Reset is disabled when already at the default.", WordWrap = true },
             section
         ).WithSpacing(8f);
     }
 
     private static Widget MakeFieldRow(string label, Widget input)
-        => new Row(new Label { Text = label, Width = 130f, VAlign = VAlign.Center }, input).WithSpacing(12f);
+        => new Row(new Label { Text = label, Width = 130f, VAlign = VAlign.Center }, input).WithSpacing(12f).WithStackBelow(410f);
 
     private static Widget MakeSliderRow(string label, Slider slider, TextInput input)
         => new Column(new Label { Text = label }, new Row(input, slider).WithSpacing(8f)).WithSpacing(4f);

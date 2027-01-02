@@ -19,6 +19,7 @@ public class SplitPanel : Widget
         {
             _owner = owner;
             Cursor = owner.Horizontal ? CursorShape.ResizeHorizontal : CursorShape.ResizeVertical;
+            TouchDrag = owner.Horizontal ? Axes.Horizontal : Axes.Vertical;
         }
 
         public bool IsDragging => _dragging;

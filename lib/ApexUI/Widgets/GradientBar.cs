@@ -28,6 +28,7 @@ public class GradientBar : Widget
     {
         Focusable = true;
         Cursor = CursorShape.Hand;
+        TouchDrag = Axes.Both;
         if (stops.Length >= MinStops) _stops.AddRange(stops);
         else _stops.AddRange([new ColorStop(0f, SKColors.Black), new ColorStop(1f, SKColors.White)]);
     }

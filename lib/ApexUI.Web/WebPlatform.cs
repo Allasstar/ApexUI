@@ -79,6 +79,7 @@ public sealed class WebPlatform : IPlatform, IDisposable
 
         WebInterop.SetClipboardHandlers(_handle, OnClipboardPaste, OnClipboardCopyOrCut);
         WebInterop.SetDropHandlers(_handle, OnDropReady);
+        WebInterop.SetTouchHandlers(_handle, OnTouch, OnKeyboardHeight);
         WebInterop.SetGlContextHandlers(_handle, OnContextLost, OnContextRestored);
 
         if (WebInterop.IsWebGl(_handle))
@@ -143,6 +144,25 @@ public sealed class WebPlatform : IPlatform, IDisposable
     }
 
     public bool RepeatsKeys => true;
+
+    public bool PrefersTouch { get; } = WebInterop.PrefersTouch();
+
+    public void ShowKeyboard(KeyboardOptions options)
+    {
+        if (_handle == 0) return;
+        string mode = options.Kind switch
+        {
+            KeyboardKind.Integer => "numeric",
+            KeyboardKind.Decimal => "decimal",
+            _                    => "text",
+        };
+        WebInterop.ShowKeyboard(_handle, mode, options.IsMultiLine, options.IsPassword);
+    }
+
+    public void HideKeyboard()
+    {
+        if (_handle != 0) WebInterop.HideKeyboard(_handle);
+    }
 
     public IDisposable StartTimer(TimeSpan interval, Action tick)
     {
@@ -324,6 +344,11 @@ public sealed class WebPlatform : IPlatform, IDisposable
                 break;
         }
     }
+
+    private void OnTouch(int packed, double x, double y)
+        => _listener?.Touch(packed >> 2, (TouchPhase)(packed & 0x3), (float)x, (float)y);
+
+    private void OnKeyboardHeight(double height) => _listener?.InsetsChanged(0f, 0f, 0f, 0f, (float)height);
 
     private void OnWheel(double deltaX, double deltaY, int packed)
     {

@@ -22,7 +22,7 @@ public class CounterExample : Widget
             new Column(
                 counterLabel,
                 statusLabel,
-                new Row(
+                new Wrap(
                     new Button("-  Decrement").WithVariant(ButtonVariant.Secondary).OnPress(() =>
                     {
                         count--;
@@ -41,7 +41,7 @@ public class CounterExample : Widget
                         counterLabel.WithText("Count: 0");
                         statusLabel.WithText("Reset").WithColor(SKColor.FromHex("#888888"));
                     })
-                ).WithSpacing(8),
+                ).WithSpacing(8, 8),
                 nameInput.OnChange(v => greetLabel.WithText(
                     string.IsNullOrEmpty(v) ? "" : $"Hello, {v}!")),
                 greetLabel

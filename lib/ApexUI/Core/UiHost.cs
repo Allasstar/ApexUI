@@ -34,6 +34,10 @@ public sealed partial class UiHost : IPlatformListener
         KeyRepeat = platform.SystemKeyRepeat ?? KeyRepeat.Default;
         _onRepeatDelay = StartRepeating;
         _onRepeat      = RepeatHeldKey;
+        _onPressDelay  = PressHeldFinger;
+        _onHold        = HoldFinger;
+        _onFling       = Fling;
+        TouchSizes     = platform.PrefersTouch;
     }
 
     public IPlatform Platform { get; }
@@ -50,6 +54,7 @@ public sealed partial class UiHost : IPlatformListener
         {
             if (field == value) return;
             field = value;
+            Platform.SetBackgroundColor(value.Background);
             InvalidateAllMeasurements();
         }
     } = Theme.Light;
@@ -66,6 +71,7 @@ public sealed partial class UiHost : IPlatformListener
             if (field == value) return;
             field = value;
             InvalidateAllLayout();
+            UpdateWindowClass();
         }
     } = 1f;
 
@@ -99,6 +105,7 @@ public sealed partial class UiHost : IPlatformListener
     public void Run(Widget root)
     {
         Root = root;
+        Platform.SetBackgroundColor(Theme.Background);
         Platform.Run(this);
     }
 
@@ -152,6 +159,7 @@ public sealed partial class UiHost : IPlatformListener
     private void ApplyTheme()
     {
         var theme = Themes.Get(_preset, _isDark);
+        if (TouchSizes) theme = theme.WithTouchSizes();
         Theme = _fontFamily is null || _fontFamily == theme.FontFamily ? theme : theme with { FontFamily = _fontFamily };
     }
 
@@ -252,6 +260,7 @@ public sealed partial class UiHost : IPlatformListener
         _pixelHeight = pixelHeight;
         DpiScale     = dpiScale;
         InvalidateAllLayout();
+        UpdateWindowClass();
     }
 
     void IPlatformListener.Render(SKCanvas canvas, TimeSpan frameTime)
@@ -261,6 +270,7 @@ public sealed partial class UiHost : IPlatformListener
 
         RunFrameCallbacks(frameTime);
         EnsureLayout();
+        RevealFocused();
         // Whatever the callbacks and layout changed is drawn below, so it needs no further frame.
         _frameRequested = false;
 
@@ -287,19 +297,20 @@ public sealed partial class UiHost : IPlatformListener
     void IPlatformListener.Close()
     {
         StopRepeating();
+        EndTouch();
+        StopFling();
         _drawContext?.Dispose();
         _drawContext = null;
         Fonts.Dispose();
     }
 
-    private Size LogicalWindowSize => new(_pixelWidth / PixelScale, _pixelHeight / PixelScale);
-
     private void LayoutRoot()
     {
         if (_root is null) return;
-        var available = LogicalWindowSize;
-        _root.Measure(available);
-        _root.Arrange(new Rect(0, 0, available.Width, available.Height));
+        var size = WindowSize;
+        var area = AvoidSafeArea ? ContentArea : new Rect(0f, 0f, size.Width, size.Height);
+        _root.Measure(new Size(area.Width, area.Height));
+        _root.Arrange(area);
         // Anchored overlays follow their anchors, which may have moved.
         _overlaysNeedLayout = true;
     }
@@ -317,7 +328,7 @@ public sealed partial class UiHost : IPlatformListener
     // because scrolling moves an anchor without any layout; that costs a few cached calls.
     private void LayoutOverlays()
     {
-        var size = LogicalWindowSize;
+        var size = WindowSize;
         foreach (var o in _overlays)
         {
             if (!_overlaysNeedLayout && !o.IsLayoutDirty && o.Anchor is null) continue;

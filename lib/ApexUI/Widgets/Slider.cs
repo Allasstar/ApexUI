@@ -29,6 +29,7 @@ public class Slider : Widget
     {
         MinWidth  = 80f;
         Focusable = true;
+        TouchDrag = Axes.Horizontal;
     }
 
     protected override float DefaultCornerRadius(Theme theme) => theme.SliderThumbSize * 0.5f;

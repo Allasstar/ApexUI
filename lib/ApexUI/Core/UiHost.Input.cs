@@ -6,6 +6,7 @@ public sealed partial class UiHost
 {
     private static readonly TimeSpan MultiClickTime = TimeSpan.FromMilliseconds(500);
     private const float MultiClickDistance = 4f;
+    private const float MultiTapDistance   = 24f;
 
     private readonly PointerEventArgs   _pointerArgs = new();
     private readonly PointerEventArgs   _hoverArgs   = new();
@@ -45,6 +46,9 @@ public sealed partial class UiHost
     private KeyModifiers _modifiers;
     private bool        _lastInputWasKeyboard;
     private CursorShape _cursor = CursorShape.Arrow;
+
+    /// What the latest pointer event came from.
+    public PointerKind PointerKind { get; private set; }
 
     public Widget? FocusedWidget  => _focused;
     public Widget? PointerCapture => _capture;
@@ -141,6 +145,7 @@ public sealed partial class UiHost
             widget.Invalidate();
             widget.RaiseGotFocus();
         }
+        if (widget == _focused) UpdateKeyboard();
     }
 
     private void FocusOnPress(Widget? hit)
@@ -223,6 +228,7 @@ public sealed partial class UiHost
         e.Button     = button;
         e.ClickCount = clickCount;
         e.Modifiers  = _modifiers;
+        e.Kind       = PointerKind;
     }
 
     // Enter and exit go to each widget that the pointer entered or left, outermost entered last.
@@ -263,10 +269,11 @@ public sealed partial class UiHost
     private int CountClick(PointerButton button, float x, float y)
     {
         var now = Platform.Now;
+        float distance = PointerKind == PointerKind.Touch ? MultiTapDistance : MultiClickDistance;
         bool repeat = button == _lastPressButton
             && now - _lastPressTime <= MultiClickTime
-            && MathF.Abs(x - _lastPressX) <= MultiClickDistance
-            && MathF.Abs(y - _lastPressY) <= MultiClickDistance;
+            && MathF.Abs(x - _lastPressX) <= distance
+            && MathF.Abs(y - _lastPressY) <= distance;
         _clickCount      = repeat ? _clickCount + 1 : 1;
         _lastPressButton = button;
         _lastPressTime   = now;
@@ -290,10 +297,23 @@ public sealed partial class UiHost
     {
         EnsureLayout();
         SetModifiers(modifiers);
-        float x = _pointerX = px / PixelScale;
-        float y = _pointerY = py / PixelScale;
-        if (PickMove(x, y)) return;
+        PointerKind = PointerKind.Mouse;
+        float x = px / PixelScale;
+        float y = py / PixelScale;
+        if (PickMove(x, y))
+        {
+            _pointerX = x;
+            _pointerY = y;
+            return;
+        }
 
+        MoveAt(x, y);
+    }
+
+    private void MoveAt(float x, float y)
+    {
+        _pointerX = x;
+        _pointerY = y;
         var hit = HitTestAll(x, y);
         UpdateHover(hit, x, y);
 
@@ -308,11 +328,20 @@ public sealed partial class UiHost
     {
         EnsureLayout();
         SetModifiers(modifiers);
+        PointerKind = PointerKind.Mouse;
         _lastInputWasKeyboard = false;
         float x = _pointerX = px / PixelScale;
         float y = _pointerY = py / PixelScale;
         if (PickPress(x, y, button)) return;
 
+        PressAt(x, y, button);
+    }
+
+    // A finger gives focus when it lifts: until then it may still turn into scrolling.
+    private void PressAt(float x, float y, PointerButton button)
+    {
+        _pointerX = x;
+        _pointerY = y;
         var hit = HitTestAll(x, y);
         DismissPassedOverlays(hit);
         UpdateHover(hit, x, y);
@@ -321,7 +350,7 @@ public sealed partial class UiHost
         if (_buttonsDown == 0)
         {
             _pressButton = button;
-            FocusOnPress(hit);
+            if (PointerKind != PointerKind.Touch) FocusOnPress(hit);
             if (hit is not null && hit.Host == this)
             {
                 _pressed      = hit;
@@ -342,9 +371,14 @@ public sealed partial class UiHost
     {
         EnsureLayout();
         SetModifiers(modifiers);
-        float x = _pointerX = px / PixelScale;
-        float y = _pointerY = py / PixelScale;
+        PointerKind = PointerKind.Mouse;
+        ReleaseAt(px / PixelScale, py / PixelScale, button);
+    }
 
+    private void ReleaseAt(float x, float y, PointerButton button)
+    {
+        _pointerX = x;
+        _pointerY = y;
         var hit = HitTestAll(x, y);
         UpdateHover(hit, x, y);
 

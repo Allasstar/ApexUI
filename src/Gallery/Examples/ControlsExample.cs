@@ -105,7 +105,7 @@ public class ControlsExample : Widget
                         new Icon(Eraser, IconStyle.Stroke) { Size = 32f, ColorSource = t => t.Danger }
                     ).WithSpacing(12f),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Icon buttons with tooltips, latched selection and disabled state:" },
+                    new Label { Text = "Icon buttons with tooltips, latched selection and disabled state:", WordWrap = true },
                     new Row(
                         new Tooltip(MakeIconBtn(Undo, "Undo"), "Undo"),
                         new Tooltip(MakeIconBtn(Redo, "Redo"), "Redo"),
@@ -120,9 +120,9 @@ public class ControlsExample : Widget
                 // ── ToggleGroup ───────────────────────────────────────────────
                 new Label { Text = "ToggleGroup", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Segmented single-choice groups with icons or text, horizontal or vertical:" },
-                    new Row(tools, toolLbl).WithSpacing(12f),
-                    new Row(sizes, sizeLbl).WithSpacing(12f),
+                    new Label { Text = "Segmented single-choice groups with icons or text, horizontal or vertical:", WordWrap = true },
+                    new Wrap(tools, toolLbl).WithSpacing(12f, 6f),
+                    new Wrap(sizes, sizeLbl).WithSpacing(12f, 6f),
                     verticalGroup
                 ).WithSpacing(10f)),
 
@@ -130,25 +130,23 @@ public class ControlsExample : Widget
 
                 // ── Toggle & Checkbox ─────────────────────────────────────────
                 new Label { Text = "Toggle & Checkbox", Bold = true, Role = TextRole.Heading },
-                MakeCard(new Grid()
-                    .DefineColumns(GridLength.Star(), GridLength.Star())
-                    .WithSpacing(24f, 8f)
-                    .Add(new Column(
+                MakeCard(new SideBySide(
+                    new Column(
                         new Label { Text = "Toggle", Bold = true },
                         new Toggle().WithLabel("Notifications").Bind(notifications),
                         toggleStatus,
                         new Toggle(isChecked: false).WithLabel("Auto-save"),
                         new Toggle(isChecked: true,  label: "On (disabled)")  { IsEnabled = false },
                         new Toggle(isChecked: false, label: "Off (disabled)") { IsEnabled = false }
-                    ).WithSpacing(8f), 0, 0)
-                    .Add(new Column(
+                    ).WithSpacing(8f),
+                    new Column(
                         new Label { Text = "Checkbox", Bold = true },
                         new Checkbox().WithLabel("Wi-Fi").Bind(checkA),
                         new Checkbox().WithLabel("Bluetooth").Bind(checkB),
                         new Checkbox().WithLabel("Location").Bind(checkC),
                         new Checkbox(isChecked: true,  label: "Checked (disabled)")   { IsEnabled = false },
                         new Checkbox(isChecked: false, label: "Unchecked (disabled)") { IsEnabled = false }
-                    ).WithSpacing(8f), 1, 0)),
+                    ).WithSpacing(8f))),
 
                 new Separator { Margin = new Thickness(0, 4f) },
 
@@ -164,7 +162,7 @@ public class ControlsExample : Widget
                     appearanceStatus,
                     new Separator { Margin = new Thickness(0, 4f) },
                     new Label { Text = "Horizontal:", Bold = true },
-                    new RadioGroup<string>(Orientation.Horizontal, spacing: 20f)
+                    new RadioGroup<string>(Orientation.Horizontal, spacing: 20f) { StackBelow = 360f }
                         .AddOption("North", "North")
                         .AddOption("East",  "East")
                         .AddOption("South", "South")
@@ -184,7 +182,7 @@ public class ControlsExample : Widget
                     MakeBarRow("Danger",  new ProgressBar { Variant = ProgressBarVariant.Danger  }.Bind(fill)),
                     new Slider().WithMin(0f).WithMax(1f).Bind(fill),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Horizontal, accent-colored and vertical separators:" },
+                    new Label { Text = "Horizontal, accent-colored and vertical separators:", WordWrap = true },
                     new Separator(),
                     new Separator { Color = SKColor.FromHex("#378ADD") },
                     new Row(
@@ -204,8 +202,8 @@ public class ControlsExample : Widget
                     new Label { Text = "Title role",      Role = TextRole.Title,      Bold = true },
                     new Label { Text = "Heading role",    Role = TextRole.Heading,    Bold = true },
                     new Label { Text = "Subheading role", Role = TextRole.Subheading, Bold = true },
-                    new Label { Text = "Body role — default readable text for labels and descriptions." },
-                    new Label { Text = "Small role — captions, hints and secondary metadata.", Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted }
+                    new Label { Text = "Body role — default readable text for labels and descriptions.", WordWrap = true },
+                    new Label { Text = "Small role — captions, hints and secondary metadata.", WordWrap = true, Role = TextRole.Small, ColorSource = t => t.OnSurfaceMuted }
                 ).WithSpacing(6f))
 
             ).WithSpacing(16f),

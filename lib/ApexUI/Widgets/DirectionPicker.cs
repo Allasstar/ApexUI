@@ -56,6 +56,7 @@ public class DirectionPicker : Widget
     public DirectionPicker()
     {
         Focusable = true;
+        TouchDrag = Axes.Both;
     }
 
     /// Sets the direction from code; raises no event.

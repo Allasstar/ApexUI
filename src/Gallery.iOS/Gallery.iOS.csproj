@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ApexUI.Gallery</RootNamespace>
+    <ApplicationId>com.apexui.gallery</ApplicationId>
+    <ApplicationTitle>ApexUI</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <!-- The examples' comments are prose, not XML. -->
+    <NoWarn>$(NoWarn);CS1570;CS1587;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\lib\ApexUI.iOS\ApexUI.iOS.csproj" />
+  </ItemGroup>
+
+  <!-- CoreGraphics, Foundation and UIKit are imported only where they are used. -->
+  <ItemGroup>
+    <Using Remove="CoreGraphics" />
+    <Using Remove="Foundation" />
+    <Using Remove="UIKit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Gallery\Examples\**\*.cs" Link="Examples\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

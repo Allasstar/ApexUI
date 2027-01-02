@@ -154,7 +154,11 @@ public sealed record Theme
 
     // ── Typography ────────────────────────────────────────────────────────
 
-    public string FontFamily         { get; init; } = "Segoe UI";
+    /// The default FontFamily: the phone's own interface font on Android and iOS, Segoe UI elsewhere.
+    public static string SystemFontFamily
+        => AppPlatform.IsAndroid ? "sans-serif" : AppPlatform.IsIOS ? ".AppleSystemUIFont" : "Segoe UI";
+
+    public string FontFamily         { get; init; } = SystemFontFamily;
     public float  FontSizeSmall      { get; init; } = 12f;
     public float  FontSizeBody       { get; init; } = 14f;
     public float  FontSizeSubheading { get; init; } = 16f;
@@ -264,6 +268,40 @@ public sealed record Theme
     public float IconTabRailWidth { get; init; } = 34f;
     /// Left indent of a nested SubSection card.
     public float SubSectionIndent { get; init; } = 8f;
+
+    /// This theme with controls a finger can hit (about 44 units) and slightly larger text. Sizes that are
+    /// already larger stay. UiHost.TouchSizes applies it on phones.
+    public Theme WithTouchSizes() => this with
+    {
+        FontSizeSmall        = Math.Max(FontSizeSmall, 13f),
+        FontSizeBody         = Math.Max(FontSizeBody, 16f),
+        FontSizeSubheading   = Math.Max(FontSizeSubheading, 18f),
+        FontSizeHeading      = Math.Max(FontSizeHeading, 20f),
+        FontSizeTitle        = Math.Max(FontSizeTitle, 24f),
+        ButtonPadding        = AtLeast(ButtonPadding, 16f, 11f),
+        InputPadding         = AtLeast(InputPadding, 12f, 11f),
+        MenuItemPadding      = AtLeast(MenuItemPadding, 14f, 11f),
+        TabPadding           = AtLeast(TabPadding, 16f, 12f),
+        IconButtonPadding    = AtLeast(IconButtonPadding, 12f, 12f),
+        SegmentPadding       = AtLeast(SegmentPadding, 12f, 11f),
+        SectionHeaderPadding = AtLeast(SectionHeaderPadding, 14f, 12f),
+        CheckboxSize         = Math.Max(CheckboxSize, 24f),
+        RadioSize            = Math.Max(RadioSize, 24f),
+        ToggleWidth          = Math.Max(ToggleWidth, 52f),
+        ToggleHeight         = Math.Max(ToggleHeight, 30f),
+        SliderThumbSize      = Math.Max(SliderThumbSize, 28f),
+        TabBarSize           = Math.Max(TabBarSize, 48f),
+        IconSize             = Math.Max(IconSize, 20f),
+        SplitterSize         = Math.Max(SplitterSize, 20f),
+        TreeIndent           = Math.Max(TreeIndent, 24f),
+        SwatchSize           = Math.Max(SwatchSize, 32f),
+        ColorStripHeight     = Math.Max(ColorStripHeight, 28f),
+        ColorAreaSize        = Math.Max(ColorAreaSize, 240f),
+        IconTabRailWidth     = Math.Max(IconTabRailWidth, 48f),
+    };
+
+    private static Thickness AtLeast(Thickness t, float horizontal, float vertical) => new(
+        Math.Max(t.Left, horizontal), Math.Max(t.Top, vertical), Math.Max(t.Right, horizontal), Math.Max(t.Bottom, vertical));
 
     private static SKColor Darker(SKColor c, float brightness) =>
         new((byte)(c.Red * brightness), (byte)(c.Green * brightness), (byte)(c.Blue * brightness), c.Alpha);

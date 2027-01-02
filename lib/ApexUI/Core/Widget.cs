@@ -23,7 +23,7 @@ public abstract partial class Widget
         child.Parent?.Unlink(child);
         child.Parent = this;
         _children.Add(child);
-        if (child.Host != Host)
+        if (child.Host != Host && !(Host is null && child.Host!.DetachLater(child)))
         {
             child.DetachFromHost();
             if (Host is not null) child.AttachToHost(Host);

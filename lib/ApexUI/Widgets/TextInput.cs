@@ -71,6 +71,13 @@ public class TextInput : Widget
 
     public override bool EditsText => true;
 
+    public override KeyboardOptions KeyboardOptions => new(InputMode switch
+    {
+        InputMode.Integer => KeyboardKind.Integer,
+        InputMode.Float   => KeyboardKind.Decimal,
+        _                 => KeyboardKind.Text,
+    }, IsPassword: IsPassword);
+
     public TextInput(string placeholder = "")
     {
         Placeholder  = placeholder;
@@ -258,6 +265,26 @@ public class TextInput : Widget
     }
 
     protected override void OnPointerCaptureLost() => _isDragging = false;
+
+    protected override void OnPointerReleased(PointerEventArgs e)
+    {
+        if (e.Button != PointerButton.Right || e.Kind != PointerKind.Touch) return;
+        e.Handled = true;
+        Focus();
+        int index = HitTestCharIndex(e.X);
+        if (!HasSelection || index < SelectionStart || index > SelectionEnd)
+        {
+            _selAnchor = WordStart(index);
+            _cursorPos = WordEnd(index);
+            CaretMoved();
+        }
+
+        TextEditMenu.Show(this, e, HasSelection, canCopy: !IsPassword,
+            cut:       () => { if (Copy()) DeleteSelection(); CaretMoved(); },
+            copy:      () => Copy(),
+            paste:     () => { Paste(); CaretMoved(); },
+            selectAll: SelectAll);
+    }
 
     // Maps an X coordinate in this widget's layout space to the nearest character index in Value.
     private int HitTestCharIndex(float x)

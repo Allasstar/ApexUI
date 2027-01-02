@@ -36,3 +36,6 @@ Desktop.ini
 
 # Copied from lib/ApexUI.Web/wwwroot/apexui.js on build
 src/Gallery.Web/wwwroot/apexui.js
+
+# Output of ./dev.sh package
+publish/

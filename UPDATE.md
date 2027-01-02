@@ -4,6 +4,44 @@ Newest first. **Breaking** marks changes that need edits in apps using ApexUI.
 
 ## Unreleased
 
+### Android and iOS, touch, adaptive layout
+**Backends**
+- New `ApexUI.Android` (`lib/ApexUI.Android`, API 24+): `ApexActivity` (override `Launch(AndroidPlatform)`) and `AndroidPlatform`, drawing with OpenGL ES. Keyboard with composing and suggestions, clipboard, mouse and hardware keys, file picking, Back, system bars with readable icons, rotation without losing state.
+- New `ApexUI.iOS` (`lib/ApexUI.iOS`, iOS 15+): `ApexSceneDelegate` (override `Launch(IosPlatform)`) and `IosPlatform`, drawing with Metal.
+- On both, `SaveFileAsync` and `PickFolderAsync` return `null`. On iOS the keyboard has no autocorrection and no composing (Chinese, Japanese, Korean).
+- `ApexUI.Web`: touch, pinch and the on-screen keyboard in phone browsers.
+- `IPlatform` (all with defaults): `PrefersTouch`, `ShowKeyboard(KeyboardOptions)`, `HideKeyboard()`, `SetBackgroundColor(SKColor)`, `HasClipboardText`. `IPlatformListener`: `Touch(id, phase, x, y)`, `InsetsChanged(left, top, right, bottom, keyboardHeight)`, `Back()`.
+
+**Touch**
+- `UiHost` turns fingers into taps, drags, scrolling with momentum, pinch zoom, and a right click for a finger held still. `PointerEventArgs.Kind` and `UiHost.PointerKind` tell `Mouse` from `Touch`.
+- `Widget.TouchDrag` / `TouchDragAt(x, y)`: directions a finger drags the widget in rather than scrolling an ancestor. `Widget.DragsAfterHold`: a finger has to rest first. `ITouchScrollable`, `ITouchZoomable` for widgets with their own content.
+- `Scroll`, `VirtualList<T>`, `TextArea` and `Viewport` scroll by finger; `Viewport` zooms with two (`TouchPans = false` leaves one finger to the app). Sliders, pickers, split dividers, number fields and list reordering follow a finger.
+- `TextInput` and `TextArea`: a finger held still opens a Cut / Copy / Paste / Select all menu. `Widget.KeyboardOptions` picks the on-screen keyboard.
+- `Theme.WithTouchSizes()`, applied through `UiHost.TouchSizes` (default: `PrefersTouch`): controls a finger can hit.
+
+**Adaptive layout**
+- `AppPlatform`: `Kind`, `IsWindows`, `IsMacOS`, `IsLinux`, `IsWeb`, `IsAndroid`, `IsIOS`, `IsDesktop`, `IsMobile`.
+- `UiHost.WindowClass` (`Compact` under 600, `Medium`, `Expanded` from 840), `WindowClassChanged`, `WindowClass.Select(compact, medium, expanded)`, `WindowSize`.
+- `Adaptive(size => widget)`: content that differs per window class. Widgets used in several variants move over with their state.
+- `LinearPanel.StackBelow`, `Row.WithStackBelow(width)`: a row that becomes a column when it is offered less width.
+- `UiHost.SafeArea`, `KeyboardHeight`, `ContentArea`, `AvoidSafeArea` (default true), `BackRequested`. The focused field scrolls above the keyboard. Popups and dialogs stay in `ContentArea`.
+- `Overlay`: subclasses override `PlacementArea(Rect contentArea)` to place `Content` in a part of the window.
+
+**Gallery**
+- New `Gallery.Android` and `Gallery.iOS`. All platforms start through `GalleryApp.Run(host)`.
+- Under 600 wide the Gallery is a page list with a back bar (`PhoneNavigation`); every page fits a phone. `dotnet run --project src/Gallery -- --phone` opens it in a phone-sized window. New "Adaptive" page.
+
+**Building**
+- `dev.sh` with `dev.cmd` (Windows) and `dev.command` (macOS): menu and commands to run, build, package and test for every platform, and `setup` to install what a platform needs.
+- `ApexUI.Mobile.sln` holds the Android and iOS projects, so `ApexUI.sln` builds without their workloads.
+
+**Fixes**
+- `ApexUI.Web`: apps failed to start with a missing `libHarfBuzzSharp` since the Svg.Skia 5.2.5 update. Added `HarfBuzzSharp.NativeAssets.WebAssembly`.
+- `FontCache`: in a browser, fonts set with `RegisterDefault` were hidden by Skia's built-in monospace font. On Android, bold text in a font the phone does not have was drawn regular.
+- `Theme.SystemFontFamily`, the default of `Theme.FontFamily`: the phone's own font on Android and iOS, still Segoe UI elsewhere.
+- `KeyGesture.PrimaryModifier` is Command on iOS too.
+- 33 new tests, mostly `TouchTests` and `AdaptiveTests`.
+
 ### Desktop window placement and `SplitPanel.DragEnded`
 - `ApexUI.Desktop`: added `WindowPlacement(X, Y, Width, Height, IsMaximized)`, `DesktopPlatform.WithPlacement(WindowPlacement)` (restores position, logical size, and maximized state when visible on a connected monitor's work area), and `DesktopPlatform.Placement` (tracks the last normal bounds and maximized state, readable after `Run` returns).
 - `SplitPanel`: added `DragEnded` event so apps can persist split sizes once per drag instead of every frame.

@@ -224,6 +224,8 @@ public class TreeView<T> : VirtualList<T> where T : notnull
         }
     }
 
+    protected internal override bool DragsAfterHold => AllowDrag;
+
     // ── Input ─────────────────────────────────────────────────────────────────
 
     protected override void OnPointerPressed(PointerEventArgs e)

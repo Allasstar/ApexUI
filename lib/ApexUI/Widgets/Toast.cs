@@ -61,13 +61,13 @@ public sealed class Toast : Overlay
     }
 
     // Moves the message off its window edge, where Overlay would place it.
-    protected override void ArrangeCore(Rect screen)
+    protected override Rect PlacementArea(Rect contentArea)
     {
-        float offset = Math.Min(EdgeOffset ?? Theme.SpacingLg, screen.Height);
-        float height = screen.Height - offset;
-        base.ArrangeCore(Placement == ToastPlacement.Top
-            ? screen with { Y = screen.Y + offset, Height = height }
-            : screen with { Height = height });
+        float offset = Math.Min(EdgeOffset ?? Theme.SpacingLg, contentArea.Height);
+        float height = contentArea.Height - offset;
+        return Placement == ToastPlacement.Top
+            ? contentArea with { Y = contentArea.Y + offset, Height = height }
+            : contentArea with { Height = height };
     }
 
     protected override void OnDetached()

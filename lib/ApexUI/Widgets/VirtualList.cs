@@ -6,7 +6,7 @@ namespace ApexUI.Widgets;
 /// that are not built yet. Rows far out of view are removed (and so detached).
 /// Row height must be uniform. Use Height (or a parent that constrains height) to make
 /// the list scrollable; if Height is NaN and available height is infinite it sizes to content.
-public class VirtualList<T> : Widget
+public class VirtualList<T> : Widget, ITouchScrollable
 {
     public float RowHeight
     {
@@ -40,6 +40,10 @@ public class VirtualList<T> : Widget
     {
         if (ScrollTo(_scrollOff - e.DeltaY * RowHeight * 3f)) e.Handled = true;
     }
+
+    public bool CanScroll(Axes axis) => (axis & Axes.Vertical) != 0 && TotalHeight > LayoutBounds.Height;
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy) => ScrollTo(_scrollOff - dy);
 
     protected override void OnPointerCaptureLost() => _sbDragging = false;
 

@@ -56,18 +56,19 @@ public class SystemExample : Widget
             .AddSeparator()
             .AddItem("Export…", () => { });
 
-        var toolbar = new Row(
-            new ButtonGroup(pointer, hand),
-            new ButtonGroup(square, circle),
-            new Spacer(),
-            new ButtonGroup(ToolButton(Undo), ToolButton(Redo)),
-            new ButtonGroup(
-                new IconButton(new Icon(Minus, IconStyle.Stroke), () => Zoom(-10)),
-                zoomLabel,
-                new IconButton(new Icon(Plus, IconStyle.Stroke), () => Zoom(10))).WithChildrenCentered(),
-            new ButtonGroup(file))
+        var select  = new ButtonGroup(pointer, hand);
+        var draw    = new ButtonGroup(square, circle);
+        var history = new ButtonGroup(ToolButton(Undo), ToolButton(Redo));
+        var view    = new ButtonGroup(
+            new IconButton(new Icon(Minus, IconStyle.Stroke), () => Zoom(-10)),
+            zoomLabel,
+            new IconButton(new Icon(Plus, IconStyle.Stroke), () => Zoom(10))).WithChildrenCentered();
+        var menu    = new ButtonGroup(file);
+
+        var toolbar = new Adaptive(size => size == WindowClass.Compact
+            ? new Wrap(select, draw, history, view, menu).WithSpacing(8f, 8f)
+            : new Row(select, draw, new Spacer(), history, view, menu) { SpacingSource = t => t.SpacingSm })
         {
-            SpacingSource    = t => t.SpacingSm,
             Padding          = new Thickness(8f, 6f),
             BackgroundSource = t => t.Background,
             CornerRadius     = 8f,
@@ -76,18 +77,16 @@ public class SystemExample : Widget
         var verticalGroup = new ButtonGroup(Orientation.Vertical, ToolButton(Square), ToolButton(Circle)) { HAlign = HAlign.Left };
 
         // ── KeyHint status bar ────────────────────────────────────────────────
-        var statusBar = new Row
-        {
-            SpacingSource    = t => t.SpacingMd,
-            Padding          = new Thickness(8f, 4f),
-            BackgroundSource = t => t.Background,
-            CornerRadius     = 8f,
-        };
         for (int i = 0; i < Hints.Length; i++)
-        {
             _hints[i] = new KeyHint(Hints[i].Key, Hints[i].Text, Hints[i].Kind);
-            statusBar.Add(_hints[i]);
-        }
+        var statusBar = new Wrap(_hints)
+        {
+            HorizontalSpacing = 12f,
+            VerticalSpacing   = 4f,
+            Padding           = new Thickness(8f, 4f),
+            BackgroundSource  = t => t.Background,
+            CornerRadius      = 8f,
+        };
 
         // ── CommandManager ────────────────────────────────────────────────────
         int count = 0;
@@ -174,13 +173,13 @@ public class SystemExample : Widget
                 // ── Toolbar & KeyHints ────────────────────────────────────────
                 new Label { Text = "Toolbar (ButtonGroup) & KeyHint", Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Label { Text = "Grouped toolbars on a shared rounded surface:" },
+                    new Label { Text = "Grouped toolbars on a shared rounded surface:", WordWrap = true },
                     toolbar,
                     new Row(new Label { Text = "Vertical:", VAlign = VAlign.Center }, verticalGroup).WithSpacing(12f),
                     new Separator { Margin = new Thickness(0, 4f) },
-                    new Label { Text = "Hold Shift, Ctrl or Alt to filter & highlight the active modifier hint:" },
+                    new Label { Text = "Hold Shift, Ctrl or Alt to filter & highlight the active modifier hint:", WordWrap = true },
                     statusBar,
-                    new Toggle(false, "Larger hints (override KeyHintFontSize, KeyHintText & KeyHintBorder tokens)").OnChange(UseLargerHints),
+                    new Toggle(false, "Larger hints (theme tokens)").OnChange(UseLargerHints),
                     new Wrap(
                         new KeyHint("Enter", "Finish"),
                         new KeyHint("Esc",   "Cancel"),
@@ -214,13 +213,13 @@ public class SystemExample : Widget
                 new Separator { Margin = new Thickness(0, 4f) },
 
                 // ── Platform integration ──────────────────────────────────────
-                new Label { Text = "Platform — File Dialogs & Window Title", Bold = true, Role = TextRole.Heading },
+                new Label { Text = "Platform — File Dialogs & Window Title", WordWrap = true, Bold = true, Role = TextRole.Heading },
                 MakeCard(new Column(
-                    new Row(
+                    new Wrap(
                         new Button("Open…", Open),
-                        new Button("Save as…", Save).WithVariant(ButtonVariant.Secondary),
-                        new Button("Folder…", PickFolder).WithVariant(ButtonVariant.Secondary)
-                    ).WithSpacing(8f),
+                        new Button("Save as…", Save) { IsEnabled = !AppPlatform.IsMobile }.WithVariant(ButtonVariant.Secondary),
+                        new Button("Folder…", PickFolder) { IsEnabled = !AppPlatform.IsMobile }.WithVariant(ButtonVariant.Secondary)
+                    ).WithSpacing(8f, 8f),
                     path,
                     new Separator { Margin = new Thickness(0, 4f) },
                     new Row(title, new Button("Set Window Title", () => Host!.Platform.SetTitle(title.Value))).WithSpacing(8f)

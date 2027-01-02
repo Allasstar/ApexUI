@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.159.0" />
+    <!-- Svg.Skia shapes text with HarfBuzz, and brings only its desktop builds. Same version as its HarfBuzzSharp. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="14.4.0" />
   </ItemGroup>
 
   <ItemGroup>

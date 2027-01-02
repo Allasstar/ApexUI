@@ -130,6 +130,7 @@ public class Overlay : Widget
     {
         if (_content is null) return;
 
+        var area = Intersect(screen, PlacementArea(Host?.ContentArea ?? screen));
         float x, y;
 
         if (Anchor is not null)
@@ -140,8 +141,7 @@ public class Overlay : Widget
             var measureSize = MatchAnchorWidth
                 ? new Size(ab.Width, float.PositiveInfinity)
                 : Size.Infinite;
-            _content.Measure(measureSize);
-            var cs = _content.DesiredSize;
+            var cs = MeasureContent(measureSize, area, 0f);
 
             (x, y) = AnchorEdge switch
             {
@@ -151,36 +151,56 @@ public class Overlay : Widget
                 _                           => (ab.X,            ab.Bottom),  // BelowAnchor
             };
 
-            x = Math.Clamp(x, screen.X, Math.Max(screen.X, screen.Right  - cs.Width));
-            y = Math.Clamp(y, screen.Y, Math.Max(screen.Y, screen.Bottom - cs.Height));
+            x = Math.Clamp(x, area.X, Math.Max(area.X, area.Right  - cs.Width));
+            y = Math.Clamp(y, area.Y, Math.Max(area.Y, area.Bottom - cs.Height));
 
             _content.Arrange(new Rect(x, y, cs.Width, cs.Height));
         }
         else
         {
-            _content.Measure(Size.Infinite);
-            var cs = _content.DesiredSize;
+            var cs = MeasureContent(Size.Infinite, area, ContentHAlign == HAlign.Center ? Theme.SpacingMd : 0f);
 
             x = ContentHAlign switch
             {
-                HAlign.Center  => screen.CenterX - cs.Width  * 0.5f,
-                HAlign.Right   => screen.Right   - cs.Width,
-                HAlign.Stretch => screen.X,
+                HAlign.Center  => area.CenterX - cs.Width  * 0.5f,
+                HAlign.Right   => area.Right   - cs.Width,
+                HAlign.Stretch => area.X,
                 _              => PositionX,
             };
             y = ContentVAlign switch
             {
-                VAlign.Center  => screen.CenterY - cs.Height * 0.5f,
-                VAlign.Bottom  => screen.Bottom  - cs.Height,
-                VAlign.Stretch => screen.Y,
+                VAlign.Center  => area.CenterY - cs.Height * 0.5f,
+                VAlign.Bottom  => area.Bottom  - cs.Height,
+                VAlign.Stretch => area.Y,
                 _              => PositionY,
             };
 
-            x = Math.Clamp(x, screen.X, Math.Max(screen.X, screen.Right  - cs.Width));
-            y = Math.Clamp(y, screen.Y, Math.Max(screen.Y, screen.Bottom - cs.Height));
+            x = Math.Clamp(x, area.X, Math.Max(area.X, area.Right  - cs.Width));
+            y = Math.Clamp(y, area.Y, Math.Max(area.Y, area.Bottom - cs.Height));
 
             _content.Arrange(new Rect(x, y, cs.Width, cs.Height));
         }
+    }
+
+    /// Where Content may go: the window without system bars and the on-screen keyboard. The backdrop covers all of it.
+    protected virtual Rect PlacementArea(Rect contentArea) => contentArea;
+
+    private static Rect Intersect(Rect a, Rect b)
+    {
+        float x = Math.Max(a.X, b.X), y = Math.Max(a.Y, b.Y);
+        return new Rect(x, y, Math.Max(0f, Math.Min(a.Right, b.Right) - x), Math.Max(0f, Math.Min(a.Bottom, b.Bottom) - y));
+    }
+
+    // Natural size, or measured again at what the window leaves when that is less (a dialog on a phone).
+    private Size MeasureContent(Size natural, Rect area, float margin)
+    {
+        _content!.Measure(natural);
+        var   size      = _content.DesiredSize;
+        float maxWidth  = Math.Max(0f, area.Width  - 2f * margin);
+        float maxHeight = Math.Max(0f, area.Height - 2f * margin);
+        if (size.Width <= maxWidth && size.Height <= maxHeight) return size;
+        _content.Measure(new Size(Math.Min(size.Width, maxWidth), size.Height > maxHeight ? maxHeight : natural.Height));
+        return _content.DesiredSize;
     }
 
     // ── Drawing ───────────────────────────────────────────────────────────────

@@ -6,19 +6,10 @@ using ApexUI.Web;
 [assembly: SupportedOSPlatform("browser")]
 
 var platform = await WebPlatform.CreateAsync("apexui-canvas", "ApexUI Gallery");
-platform.SetMinimumSize(640, 480);
 
 var host = new UiHost(platform);
 RegisterBundledFonts(host.Fonts);
-SolAndLunaTheme.Register(host.Themes);
-
-var example = new TabsExample(host.Themes);
-host.BindFontFamily(example.FontFamily)
-    .BindUiScale(example.Scale)
-    .BindResizeFrameRate(example.ResizeFrameRate)
-    .BindTheme(example.Preset)
-    .BindDarkMode(example.DarkMode)
-    .Run(example);
+GalleryApp.Run(host);
 
 await Task.Delay(Timeout.Infinite);
 

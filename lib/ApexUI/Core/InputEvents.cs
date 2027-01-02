@@ -58,6 +58,8 @@ public sealed class PointerEventArgs : PositionedEventArgs
     /// 1 for a single press, 2 for a double press, 3 for a triple press, and so on.
     /// Counts presses of the same button close together in time and place.
     public int ClickCount { get; internal set; }
+
+    public PointerKind Kind { get; internal set; }
 }
 
 /// Deltas are in wheel notches; positive DeltaY means the wheel turned away from the user (scroll up).

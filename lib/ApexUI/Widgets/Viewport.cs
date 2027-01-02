@@ -14,7 +14,7 @@ public enum PointerButtons
 /// natural size from the content origin and moved by ChildTransform, so panning and zooming only redraw.
 /// A content point c appears at ViewRect origin + Pan + c × Zoom.
 /// Wheel zooms around the pointer; a drag with one of PanButtons pans.
-public class Viewport : Widget
+public class Viewport : Widget, ITouchScrollable, ITouchZoomable
 {
     private const float ZoomEpsilon = 1e-6f;
 
@@ -52,6 +52,9 @@ public class Viewport : Widget
 
     /// Buttons that pan when dragged. Add Left while a pan tool or key is active.
     public PointerButtons PanButtons { get; set; } = PointerButtons.Middle | PointerButtons.Right;
+
+    /// Whether one finger pans. Turn off for a canvas that one finger draws on; two fingers still pan and zoom.
+    public bool TouchPans { get; set; } = true;
 
     /// Zoom factor for one wheel notch.
     public float WheelZoomStep { get; set; } = 1.15f;
@@ -144,6 +147,20 @@ public class Viewport : Widget
 
     // ── Input ─────────────────────────────────────────────────────────────────
 
+    bool ITouchScrollable.CanScroll(Axes axis) => TouchPans;
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy)
+    {
+        PanBy(dx, dy);
+        return true;
+    }
+
+    void ITouchZoomable.ZoomByTouch(float x, float y, float factor, float dx, float dy)
+    {
+        PanBy(dx, dy);
+        ZoomAt(x, y, factor);
+    }
+
     protected override void OnWheel(WheelEventArgs e)
     {
         if (e.DeltaY == 0f) return;
@@ -153,6 +170,8 @@ public class Viewport : Widget
 
     protected override void OnPointerPressed(PointerEventArgs e)
     {
+        // A resting finger's right click opens menus; panning by touch goes through ITouchScrollable.
+        if (e.Kind == PointerKind.Touch && e.Button != PointerButton.Left) return;
         if (_panning || (PanButtons & ToFlag(e.Button)) == 0) return;
         if (!CapturePointer()) return;
         e.Handled        = true;

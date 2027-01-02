@@ -42,6 +42,8 @@ public class ListView<T> : VirtualList<T>
 
     public bool IsDragging => _dragging;
 
+    protected internal override bool DragsAfterHold => AllowReorder;
+
     public event Action<int>? SelectionChanged;
 
     /// (from, to): the dragged row's index before and after the move.

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <RootNamespace>ApexUI.Android</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Direct, so the Android build of SkiaSharp and its native library are used. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ApexUI\ApexUI.csproj" />
+  </ItemGroup>
+
+</Project>

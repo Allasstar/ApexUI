@@ -7,7 +7,7 @@ namespace ApexUI.Widgets;
 /// completes the edit, Escape restores the text it had when focused and leaves the field.
 /// Mouse: click places the caret, Shift+click and drag select, double click selects a word, triple click all.
 /// EditCompleted fires once per edit (Ctrl+Enter or leaving the field) when the text changed since it got focus.
-public class TextArea : Widget
+public class TextArea : Widget, ITouchScrollable
 {
     private static readonly TimeSpan BlinkInterval = TimeSpan.FromSeconds(0.53);
 
@@ -85,6 +85,8 @@ public class TextArea : Widget
     public int SelectionEnd => Math.Max(_cursorPos, _selAnchor);
 
     public override bool EditsText => true;
+
+    public override KeyboardOptions KeyboardOptions => new(IsMultiLine: true);
 
     public event Action<string>? ValueChanged;
 
@@ -274,6 +276,51 @@ public class TextArea : Widget
     }
 
     protected override void OnPointerCaptureLost() => _isDragging = false;
+
+    protected override void OnPointerReleased(PointerEventArgs e)
+    {
+        if (e.Button != PointerButton.Right || e.Kind != PointerKind.Touch) return;
+        e.Handled = true;
+        Focus();
+        int index = IndexAt(e.X, e.Y);
+        if (!HasSelection || index < SelectionStart || index > SelectionEnd)
+            Select(WordBoundaries.WordStart(Value, index), WordBoundaries.WordEnd(Value, index));
+
+        TextEditMenu.Show(this, e, HasSelection, canCopy: true,
+            cut:       () => { if (Copy()) DeleteSelection(); CaretMoved(); },
+            copy:      () => Copy(),
+            paste:     () => { Paste(); CaretMoved(); },
+            selectAll: SelectAll);
+    }
+
+    // ── Touch scrolling ───────────────────────────────────────────────────────
+
+    public bool CanScroll(Axes axis)
+    {
+        var (maxX, maxY) = MaxScroll();
+        return (axis & Axes.Horizontal) != 0 && maxX > 0f || (axis & Axes.Vertical) != 0 && maxY > 0f;
+    }
+
+    bool ITouchScrollable.ScrollByTouch(float dx, float dy)
+    {
+        var (maxX, maxY) = MaxScroll();
+        float x = Math.Clamp(_scrollX - dx, 0f, maxX);
+        float y = Math.Clamp(_scrollY - dy, 0f, maxY);
+        if (x == _scrollX && y == _scrollY) return false;
+        _scrollX = x;
+        _scrollY = y;
+        Invalidate();
+        return true;
+    }
+
+    private (float X, float Y) MaxScroll()
+    {
+        Measure();
+        var inner = ContentBounds;
+        float widest = 0f;
+        foreach (float[] xs in _caretXs) widest = MathF.Max(widest, xs[^1]);
+        return (MathF.Max(0f, widest - inner.Width), MathF.Max(0f, _lines.Length * LineHeight - inner.Height));
+    }
 
     private int IndexAt(float x, float y)
     {
@@ -494,15 +541,14 @@ public class TextArea : Widget
         float caretX = _caretXs[line][column];
         if (caretX - _scrollX > inner.Width) _scrollX = caretX - inner.Width;
         if (caretX < _scrollX) _scrollX = caretX;
-        float widest = 0f;
-        foreach (float[] xs in _caretXs) widest = MathF.Max(widest, xs[^1]);
-        _scrollX = Math.Clamp(_scrollX, 0f, MathF.Max(0f, widest - inner.Width));
+        var (maxX, maxY) = MaxScroll();
+        _scrollX = Math.Clamp(_scrollX, 0f, maxX);
 
         float lineHeight = LineHeight;
         float top = line * lineHeight;
         if (top + lineHeight - _scrollY > inner.Height) _scrollY = top + lineHeight - inner.Height;
         if (top < _scrollY) _scrollY = top;
-        _scrollY = Math.Clamp(_scrollY, 0f, MathF.Max(0f, _lines.Length * lineHeight - inner.Height));
+        _scrollY = Math.Clamp(_scrollY, 0f, maxY);
     }
 
     private void CaretMoved()
